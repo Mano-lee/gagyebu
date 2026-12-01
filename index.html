@@ -127,6 +127,14 @@ nav button.on{color:var(--accent);font-weight:700}
 .sug button.on{background:var(--bg)}
 .sug small{display:block;color:var(--sub);font-size:11px;margin-top:2px}
 .sug .am{white-space:nowrap;font-weight:600}
+.purchase-review summary{cursor:pointer;font-size:15px;font-weight:700}
+.purchase-review .muted{margin-top:8px}
+.purchase-review-item{width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);text-align:left}
+.purchase-review-item>span:first-child{min-width:0;overflow-wrap:anywhere}
+.purchase-review-item .chev{flex:none}
+#fOriginal{margin-bottom:10px;overflow-wrap:anywhere}
+.keep-purchase-memo label{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.keep-purchase-memo input{width:auto;margin:0;accent-color:var(--accent)}
 .amt{font-size:26px;font-weight:700;text-align:right}
 .calc{text-align:right;font-size:13px;color:var(--accent);font-weight:600;margin:-4px 2px 6px}
 .calc:empty{display:none}
@@ -271,8 +279,19 @@ nav button.on{color:var(--accent);font-weight:700}
     <div class="splits" id="fSplit"><button data-n="2" onmousedown="event.preventDefault()" onclick="splitBy(2)">2명</button><button data-n="3" onmousedown="event.preventDefault()" onclick="splitBy(3)">3명</button><button data-n="4" onmousedown="event.preventDefault()" onclick="splitBy(4)">4명</button><button data-n="5" onmousedown="event.preventDefault()" onclick="splitBy(5)">5명</button><button data-n="6" onmousedown="event.preventDefault()" onclick="splitBy(6)">6명</button></div></div></div>
     <div class="seg" id="fPay"><button id="pChk" onclick="setPay('chk')">체크·현금</button><button id="pCrd" onclick="setPay('credit')">신용카드</button></div>
     <div class="chips" id="fCats"></div>
-    <input id="fMemo" placeholder="메모 (예: 점심 김밥)" autocomplete="off" oninput="suggest()" onfocus="suggest()" onblur="setTimeout(hideSug,150)" onkeydown="sugKey(event)">
+    <div id="fPurchaseW">
+      <label for="fPurchaseItem">구매 품목</label>
+      <input id="fPurchaseItem" placeholder="예: 우유, 달걀" autocomplete="off" oninput="suggest(this.id)" onfocus="suggest(this.id)" onblur="blurSug(this.id)" onkeydown="sugKey(event)">
+      <div class="sug" id="fPurchaseItemSug"></div>
+      <label for="fPurchasePlace">구매한 곳</label>
+      <input id="fPurchasePlace" placeholder="예: 동네 마트" autocomplete="off" oninput="suggest(this.id)" onfocus="suggest(this.id)" onblur="blurSug(this.id)" onkeydown="sugKey(event)">
+      <div class="sug" id="fPurchasePlaceSug"></div>
+      <div class="keep-purchase-memo" id="fKeepPurchaseW" hidden><label><input type="checkbox" id="fKeepPurchaseMemo">이 기록은 메모만 남기기</label></div>
+    </div>
+    <label for="fMemo">메모</label>
+    <input id="fMemo" placeholder="남겨둘 내용 (선택)" autocomplete="off" oninput="suggest(this.id)" onfocus="suggest(this.id)" onblur="blurSug(this.id)" onkeydown="sugKey(event)">
     <div class="sug" id="fSug"></div>
+    <p class="muted" id="fOriginal" hidden></p>
     <input id="fDate" type="date">
     <div id="fFoodW">
       <label>구매한 식품 (선택)</label>
@@ -413,10 +432,64 @@ function fixedDate(k,day){let[y,m]=k.split('-').map(Number);if(day<START_DAY){m+
 function daysLeft(k,f){return Math.round((new Date(fixedDate(k,f.day)+'T00:00')-new Date(today()+'T00:00'))/864e5)}
 const order=d=>d>=START_DAY?d-START_DAY:d+31;
 
+// 기존 기록은 구매처와 품목을 둘 다 식별할 수 있을 때만 나눈다.
+function isKnownPurchasePlace(text){
+  return /^(?:마트|동네 마트|대형마트|편의점|구내식당|쿠팡|이마트|홈플러스|롯데마트|코스트코|다이소|올리브영|컬리|마켓컬리|배달의민족|배민|쿠팡이츠|요기요|GS25|CU|세븐일레븐|이마트24)$/i.test(text);
+}
+function splitLegacyPurchase(text){
+  const original=text.trim();
+  const parts=original.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/);
+  let purchaseItem='',purchasePlace='',memo='';
+  if(parts){
+    const head=parts[1].trim(),inside=parts[2].trim();
+    if(isKnownPurchasePlace(head)){
+      purchasePlace=head;purchaseItem=inside;
+    }else if(isKnownPurchasePlace(inside)){
+      purchasePlace=inside;purchaseItem=head;
+    }else if(/^(아침|점심|저녁|간식|야식|장보기|생활용품)$/.test(head)){
+      const segments=inside.split(/[,，]/).map(s=>s.trim());
+      if(segments.length>1&&segments.every(Boolean)&&isKnownPurchasePlace(segments.at(-1))){
+        purchasePlace=segments.pop();purchaseItem=segments.join(', ');memo=head;
+      }
+    }
+  }else if(!/[()（）]/.test(original)){
+    const leading=original.match(/^(.+?)\s+(.+)$/);
+    if(leading&&isKnownPurchasePlace(leading[1])){
+      purchasePlace=leading[1];purchaseItem=leading[2];
+    }
+  }
+  if(!purchasePlace||!purchaseItem||isKnownPurchasePlace(purchaseItem)||/^[\d.,\s]+(?:원|만원|일차|개)?$/.test(purchaseItem))return null;
+  return {purchaseItem,purchasePlace,memo,purchaseOriginal:text};
+}
+function needsPurchaseReview(t){
+  return t.type==='out'&&typeof t.memo==='string'&&!!t.memo.trim()&&!Object.hasOwn(t,'purchaseItem')&&!Object.hasOwn(t,'purchasePlace');
+}
+function normalizePurchase(t){
+  if(!t||!needsPurchaseReview(t))return t;
+  const details=splitLegacyPurchase(t.memo);
+  return details?{...t,...details}:t;
+}
+function prepareLedgerData(data){
+  const next=prepareFoodData(data);
+  next.p=Object.fromEntries(Object.entries(next.p).map(([k,p])=>[k,{...p,tx:p.tx.map(normalizePurchase)}]));
+  return next;
+}
+
 // ---- 저장 ----
 let tab='home',fType='out',fCat=OUT_CATS[0],editId=null,editFx=null,selDay=null,selCat=null;
 let S=load(); START_DAY=dayOf(S); S.cur=periodOf(today());
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.p)return addDocumentRecipes(prepareFoodData(s))}catch(e){}return addDocumentRecipes(prepareFoodData({p:{}}))}
+function load(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(KEY));
+    if(saved?.p){
+      const data=prepareLedgerData(saved);
+      const converted=Object.entries(data.p).some(([key,p])=>p.tx.some((t,i)=>t!==saved.p[key].tx[i]));
+      if(converted){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){/* 다음 저장 때 다시 기록한다. */}}
+      return addDocumentRecipes(data);
+    }
+  }catch(e){}
+  return addDocumentRecipes(prepareFoodData({p:{}}));
+}
 // 시작일이 저장돼 있지 않은 예전 기록은 기간 이름(예: 2026-10-21)에서 읽어옴
 function dayOf(s){const k=Object.keys(s.p)[0];return s.day||(k?Number(k.slice(8)):1)}
 function save(){S.schemaVersion=6;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장에 실패했어요. 저장 공간을 확인하고 백업을 먼저 받아두세요.');return false}
@@ -479,7 +552,11 @@ function render(){
 
 function sortedFixed(m){return m.fixed.map((f,i)=>({...f,i})).sort((a,b)=>order(a.day)-order(b.day))}
 function byDate(a,b){return b.date.localeCompare(a.date)||b.id-a.id}
-function txRow(t){return `<div class="item tap" onclick="openSheet(${t.id})"><div>${esc(t.memo||t.cat)}<small>${t.date.slice(5).replace('-','/')} · ${esc(t.cat)}${t.type==='plan'?' · 예정':''}${t.pay==='credit'?' · 신용카드':''}${t.back?` · ${won(t.amt)} 결제 · ${won(t.back)} 받음`:''}</small></div>
+function txTitle(t){return t.purchaseItem||t.purchasePlace||t.memo||t.cat}
+function txPurchaseDetails(t){
+  return [t.purchaseItem&&t.purchasePlace,t.memo&&t.memo!==txTitle(t)&&t.memo].filter(Boolean).map(esc).join(' · ');
+}
+function txRow(t){const details=txPurchaseDetails(t);return `<div class="item tap" onclick="openSheet(${t.id})"><div>${esc(txTitle(t))}${details?`<small>${details}</small>`:''}<small>${t.date.slice(5).replace('-','/')} · ${esc(t.cat)}${t.type==='plan'?' · 예정':''}${t.pay==='credit'?' · 신용카드':''}${t.back?` · ${won(t.amt)} 결제 · ${won(t.back)} 받음`:''}</small></div>
   <div style="display:flex;align-items:center"><span class="${t.type}">${t.type==='in'?'+':net(t)?'-':''}${won(net(t))}</span><span class="chev">›</span></div></div>`}
 function dayLabel(d){const w='일월화수목금토'[new Date(d+'T00:00').getDay()];return `${Number(d.slice(5,7))}월 ${Number(d.slice(8))}일 (${w})`}
 
@@ -524,16 +601,26 @@ function planCard(m){const l=(m.plan||[]).slice().sort((a,b)=>a.date.localeCompa
   let need=0,sum=0;
   const rows=l.map(t=>{const n=Math.round((new Date(t.date+'T00:00')-new Date(today()+'T00:00'))/864e5),st=n<=0?'due':'wait';
     if(st==='due')need++;sum+=t.amt;
-    return `<div class="item fx ${st} tap" onclick="openSheet(${t.id})"><div><span class="nm">${esc(t.memo||t.cat)}</span><small>${dayLabel(t.date)} · ${esc(t.cat)}${st==='due'?' · 확인 필요':` · D-${n}`}</small></div>
+    return `<div class="item fx ${st} tap" onclick="openSheet(${t.id})"><div><span class="nm">${esc(txTitle(t))}</span><small>${dayLabel(t.date)} · ${esc(t.cat)}${st==='due'?' · 확인 필요':` · D-${n}`}</small></div>
     <div class="fxr"><span class="am">${won(t.amt)}</span>${st==='wait'?'<span class="ck off"></span>'
       :`<button class="ck" onclick="event.stopPropagation();confirmPlan(${t.id})"></button>`}</div></div>`}).join('');
   return `<div class="card"><h2>예정 지출 <span class="muted">합계 ${won(sum)}</span>${need?`<span class="badge">확인 필요 ${need}</span>`:''}</h2>${rows}
   <p class="muted" style="margin-top:8px">날짜가 되면 체크박스가 생겨요. 누르면 실제 금액과 결제수단을 확인해서 지출로 저장해요. 안 쓰게 됐으면 항목을 눌러 삭제하세요.</p></div>`}
+let purchaseReviewOpen=false;
+function purchaseReviewCard(){
+  const records=Object.values(S.p).flatMap(p=>p.tx).filter(needsPurchaseReview).sort(byDate);
+  if(!records.length)return '';
+  return `<details class="card purchase-review"${purchaseReviewOpen?' open':''} ontoggle="purchaseReviewOpen=this.open">
+    <summary>확인할 구매 기록 · ${records.length}건</summary>
+    <p class="muted">예전 메모를 확인하고, 기록을 눌러 구매 품목과 구매한 곳을 입력하세요.</p>
+    ${records.map(t=>`<button type="button" class="item purchase-review-item tap" data-tx-id="${esc(t.id)}" onclick="openSheet(Number(this.dataset.txId))"><span>${esc(t.memo)}<small>${esc(t.date)} · ${esc(t.cat)} · ${won(t.amt)}</small></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}
+  </details>`;
+}
 function home(m,c){let h='';
   if(m.start===null)h+=`<div class="card"><h2>이번 기간 시작 잔고를 입력해 주세요</h2>
     <p class="muted">예: 월급 3,200,000원을 넣으면 고정지출을 뺀 남은 돈을 자동으로 계산해요.</p>
     <button class="btn" onclick="go('set')">잔고 입력하러 가기</button></div>`;
-  h+=foodTaskSummary()+fixedCard(m)+planCard(m);
+  h+=purchaseReviewCard()+foodTaskSummary()+fixedCard(m)+planCard(m);
   const by={};m.tx.filter(t=>t.type==='out').forEach(t=>by[t.cat]=(by[t.cat]||0)+net(t));
   const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   h+=`<div class="card"><h2>분야별 지출${rows.length?' <span class="muted">눌러서 내역 보기</span>':''}</h2>`;
@@ -680,15 +767,26 @@ function delFixed(){if(editFx===null||!confirm('이 고정지출을 삭제할까
 
 // ---- 지출/수입 추가·수정 ----
 let txDraftBaseline='',txPreviousFocus=null;
-function txDraft(){return JSON.stringify([fType,fCat,fPay,backMode,splitN,dutchOn,['fAmt','fBack','fMemo','fDate'].map(id=>$(id).value),selectedFoodStores()])}
+function txDraft(){return JSON.stringify([fType,fCat,fPay,backMode,splitN,dutchOn,['fAmt','fBack','fPurchaseItem','fPurchasePlace','fMemo','fDate'].map(id=>$(id).value),$('fKeepPurchaseMemo').checked,selectedFoodStores()])}
+function fillPurchaseInputs(t){
+  $('fPurchaseItem').value=t?.purchaseItem||'';
+  $('fPurchasePlace').value=t?.purchasePlace||'';
+  $('fMemo').value=bare(t?.memo||'');
+  $('fKeepPurchaseW').hidden=!(t&&needsPurchaseReview(t));
+  $('fKeepPurchaseMemo').checked=false;
+  const original=t?.purchaseOriginal;
+  $('fOriginal').hidden=!original;
+  $('fOriginal').textContent=original?`기존 기록: ${original}`:'';
+}
 function openSheet(id){
   txPreviousFocus=document.activeElement;
   editId=id||null;fromPlan=null;const f=editId?findTx(editId):null;
   if(editId&&!f)return;
   $('sTitle').textContent=f?(f.a==='plan'?'예정 지출 수정':'기록 수정'):'기록 추가';
   $('fDel').style.display=f?'block':'none';
-  if(f){const t=f.t;setType(t.type,t.cat);setPay(t.pay||'chk');$('fAmt').value=t.amt.toLocaleString('ko-KR');$('fBack').value=t.back?t.back.toLocaleString('ko-KR'):'';$('fMemo').value=bare(t.memo||'');$('fDate').value=t.date;fillFoodStores(t.foodStores||[])}
-  else{setType('out');setPay(lastPay);$('fAmt').value='';$('fBack').value='';$('fMemo').value='';$('fDate').value=periodOf(today())===S.cur?today():S.cur;fillFoodStores()}
+  if(f){const t=f.t;setType(t.type,t.cat);setPay(t.pay||'chk');$('fAmt').value=t.amt.toLocaleString('ko-KR');$('fBack').value=t.back?t.back.toLocaleString('ko-KR'):'';$('fDate').value=t.date;fillFoodStores(t.foodStores||[])}
+  else{setType('out');setPay(lastPay);$('fAmt').value='';$('fBack').value='';$('fDate').value=periodOf(today())===S.cur?today():S.cur;fillFoodStores()}
+  fillPurchaseInputs(f?.t);
   hideSug();calcEl='fAmt';setSplit(0);setBackMode('back');showDutch(!!$('fBack').value);calcShow();$('sheet').classList.add('show');
   txDraftBaseline=txDraft();trackAppSheetHistory();
   if(!f)setTimeout(()=>{if($('sheet').classList.contains('show'))$('fAmt').focus()},100)}
@@ -701,13 +799,14 @@ function closeSheet(force=false,fromHistory=false){
 // 예정 지출 확정: 예정 내용으로 채운 지출 기록 창을 열고, 저장하면 예정에서 빠짐 (취소하면 예정 그대로)
 let fromPlan=null;
 function confirmPlan(id){const g=findTx(id);if(!g)return;const t=g.t;
-  openSheet();setType('out',t.cat);$('fAmt').value=t.amt.toLocaleString('ko-KR');$('fMemo').value=t.memo||'';$('fDate').value=t.date;
+  openSheet();setType('out',t.cat);$('fAmt').value=t.amt.toLocaleString('ko-KR');fillPurchaseInputs(t);$('fDate').value=t.date;
   fromPlan=id;$('sTitle').textContent='예정 지출 확정';calcShow();txDraftBaseline=txDraft();trackAppSheetHistory()}
 // 지운 분야로 된 예전 기록을 고칠 때는 그 분야도 목록 끝에 잠깐 보여줌
 let fCats=[];
 function setType(t,cat){fType=t;const cats=catsOf(t==='plan'?'out':t);fCats=cat&&!cats.includes(cat)?[...cats,cat]:cats;fCat=fCats.includes(cat)?cat:fCats[0];
   $('sOut').classList.toggle('on',t==='out');$('sIn').classList.toggle('on',t==='in');$('sPlan').classList.toggle('on',t==='plan');$('fPay').style.display=t==='out'?'flex':'none';$('fBackW').style.display=t==='out'?'block':'none';
   $('fFoodW').hidden=t!=='out';
+  $('fPurchaseW').hidden=t==='in';
   $('fCats').innerHTML=fCats.map((c,i)=>`<button class="chip${c===fCat?' on':''}" onclick="pickCat(this,${i})">${esc(c)}</button>`).join('')}
 // 결제수단: 마지막에 고른 걸 이 기기에 기억해 둠
 const PKEY='my-gagyebu-pay';
@@ -719,14 +818,37 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
   if(back<0)return alert('내가 쓴 돈이 결제 금액보다 많아요');
   const memo=$('fMemo').value.trim();
   const date=$('fDate').value||today(),k=periodOf(date);
-  const old=editId&&findTx(editId)?.t;
+  const edited=editId&&findTx(editId),planned=fromPlan&&findTx(fromPlan);
+  const old=edited?.t;
   const rec={...old,id:editId||newTxId(),type:fType,amt,cat:fCat,memo,date};
   delete rec.pay;delete rec.back;
+  if(fType==='in'){delete rec.purchaseItem;delete rec.purchasePlace}
+  else{
+    const item=$('fPurchaseItem').value.trim(),place=$('fPurchasePlace').value.trim();
+    const needsReview=old&&needsPurchaseReview(old);
+    if(!needsReview||item||place||$('fKeepPurchaseMemo').checked){
+      rec.purchaseItem=item;
+      rec.purchasePlace=place;
+    }
+    if(needsReview)rec.purchaseOriginal=old.purchaseOriginal||old.memo;
+  }
   applyFoodPurchase(rec,old,selectedFoodStores());
-  if(fType==='out'){if(fPay==='credit')rec.pay='credit';if(back)rec.back=back;lastPay=fPay;try{localStorage.setItem(PKEY,fPay)}catch(e){}}
-  if(editId){const f=findTx(editId);if(f)S.p[f.k][f.a].splice(f.i,1)}
-  if(fromPlan){const g=findTx(fromPlan);if(g&&g.a==='plan')S.p[g.k].plan.splice(g.i,1)}
-  const p=ensure(k);if(fType==='plan')(p.plan||(p.plan=[])).push(rec);else p.tx.push(rec);S.cur=k;save();closeSheet(true);render()}
+  if(fType==='out'){if(fPay==='credit')rec.pay='credit';if(back)rec.back=back}
+
+  const previousPeriods=S.p,previousCur=S.cur;
+  S.p={...previousPeriods};
+  for(const key of new Set([k,edited?.k,planned?.k])){
+    const p=key&&previousPeriods[key];
+    if(p)S.p[key]={...p,tx:[...p.tx],...(p.plan?{plan:[...p.plan]}:{})};
+  }
+  if(edited)S.p[edited.k][edited.a].splice(edited.i,1);
+  if(planned?.a==='plan')S.p[planned.k].plan.splice(planned.i,1);
+  const p=ensure(k);
+  if(fType==='plan')(p.plan||(p.plan=[])).push(rec);else p.tx.push(rec);
+  S.cur=k;
+  if(!save()){S.p=previousPeriods;S.cur=previousCur;return}
+  if(fType==='out'){lastPay=fPay;try{localStorage.setItem(PKEY,fPay)}catch(e){}}
+  closeSheet(true);render()}
 // 금액 칸 계산기: 금액 칸에 식(45,000 ÷ 3)을 그대로 쓰고, 저장하면 결과 금액으로 저장
 // 예전에 메모 끝에 남기던 계산식 [45,000÷3]은 자동완성에서 빼고 보여주고, 수정 창을 열면 지워짐
 const bare=m=>m.replace(/\s*\[[\d,]+[+−×÷][\d,+−×÷]*\]$/,'');
@@ -768,28 +890,40 @@ function applySplit(){const a=calcAmt(),mine=Math.round(a/splitN);$('fBack').val
 function splitBy(n){if(!calcAmt())return alert('금액을 먼저 입력해 주세요');
   if(splitN===n){setSplit(0);$('fBack').value='';return calcShow()}
   setSplit(n);applySplit()}
-// 메모 자동완성: 입력한 글자가 들어간 예전 메모를 보여줌 (그 글자로 시작하는 것 먼저, 그다음 최근 순)
-let sugs=[],sugOn=-1;
-function suggest(){const q=$('fMemo').value.trim(),seen={};sugs=[];sugOn=-1;
+// 자동완성은 입력 중인 칸에 맞춰 예전 기록을 찾는다.
+const suggestionFields={fPurchaseItem:'purchaseItem',fPurchasePlace:'purchasePlace',fMemo:'memo'};
+let sugs=[],sugOn=-1,sugField='fMemo';
+const suggestionBox=()=>$(sugField==='fMemo'?'fSug':sugField+'Sug');
+function suggest(field='fMemo'){
+  hideSug();
+  sugField=field;
+  const q=$(field).value.trim(),seen=new Map(),key=suggestionFields[field];
   if(q)for(const k in S.p)for(const t of S.p[k].tx){
-    const m=bare(t.memo||'');if(t.type!==(fType==='plan'?'out':fType)||!m.includes(q))continue;
-    const o=seen[m];
-    if(!o)sugs.push(seen[m]={t,m,n:1});
+    const m=key==='memo'?bare(t.memo||''):t[key]||'';
+    if(t.type!==(fType==='plan'?'out':fType)||!m.includes(q))continue;
+    const o=seen.get(m);
+    if(!o){const row={t,m,n:1};seen.set(m,row);sugs.push(row)}
     else{o.n++;if(t.date>o.t.date||(t.date===o.t.date&&t.id>o.t.id))o.t=t}}
   sugs=sugs.sort((a,b)=>b.m.startsWith(q)-a.m.startsWith(q)||b.t.date.localeCompare(a.t.date)).slice(0,6);
   drawSug(q)}
-function drawSug(q){$('fSug').innerHTML=sugs.map(({t,m,n},i)=>`<button class="${i===sugOn?'on':''}" onmousedown="event.preventDefault()" onclick="useSug(${i})">
+function drawSug(q){suggestionBox().innerHTML=sugs.map(({t,m,n},i)=>`<button class="${i===sugOn?'on':''}" onmousedown="event.preventDefault()" onclick="useSug(${i})">
   <div>${hiSug(m,q)}<small>${esc(t.cat)}${t.pay==='credit'?' · 신용카드':''} · 마지막 ${t.date.slice(5).replace('-','/')}${n>1?` · ${n}번`:''}</small></div>
   <span class="am">${won(t.amt)}</span></button>`).join('')}
 const hiSug=(m,q)=>{const i=m.indexOf(q);return esc(m.slice(0,i))+'<b>'+esc(q)+'</b>'+esc(m.slice(i+q.length))};
-function hideSug(){sugs=[];$('fSug').innerHTML=''}
-// 고르면 메모·분류·결제수단을 채우고, 금액은 비어 있을 때만 예전 금액으로 채움
-function useSug(i){const {t,m}=sugs[i];$('fMemo').value=m;setType(fType,t.cat);
+function hideSug(){sugs=[];sugOn=-1;suggestionBox().innerHTML=''}
+function blurSug(field){setTimeout(()=>{if(sugField===field&&document.activeElement?.id!==field)hideSug()},150)}
+// 품목을 고르면 비어 있는 구매처도 채운다. 구매처를 고르면 그 칸만 채운다.
+function useSug(i){
+  const {t,m}=sugs[i];
+  $(sugField).value=m;
+  if(sugField==='fPurchasePlace'){hideSug();return}
+  if(sugField==='fPurchaseItem'&&!$('fPurchasePlace').value.trim())$('fPurchasePlace').value=t.purchasePlace||'';
+  setType(fType,t.cat);
   if(fType==='out')setPay(t.pay||'chk');
   if(!calcAmt()){$('fAmt').value=t.amt.toLocaleString('ko-KR');splitN?applySplit():calcShow()}
   hideSug()}
 function sugKey(e){if(!sugs.length||e.isComposing)return;
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugOn=(sugOn+(e.key==='ArrowDown'?1:sugs.length-1+(sugOn<0?1:0)))%sugs.length;drawSug($('fMemo').value.trim())}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugOn=(sugOn+(e.key==='ArrowDown'?1:sugs.length-1+(sugOn<0?1:0)))%sugs.length;drawSug($(sugField).value.trim())}
   else if(e.key==='Enter'&&sugOn>=0){e.preventDefault();useSug(sugOn)}
   else if(e.key==='Escape'){e.preventDefault();hideSug()}}
 function delTx(){if(!editId||!confirm('이 기록을 삭제할까요?'+(foodsForTask(editId).length?'\n이미 등록한 냉장고 식재료는 그대로 남아요.':'')))return;
@@ -800,7 +934,7 @@ function exportData(){const b=new Blob([JSON.stringify(S)],{type:'application/js
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='가계부백업_'+today()+'.json';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=markRecipeCollection(prepareFoodData(JSON.parse(r.result)));
+  r.onload=()=>{try{const d=markRecipeCollection(prepareLedgerData(JSON.parse(r.result)));
     if(confirm('지금 가계부·냉장고·레시피·할 일·일정 기록을 백업 내용으로 바꿀까요?\n레시피나 할 일·일정이 없는 예전 백업을 불러오면 해당 기록도 지워져요.')){
       const previous=S,previousDay=START_DAY;S=d;START_DAY=dayOf(S);S.cur=periodOf(today());
       if(!save()){S=previous;START_DAY=previousDay;return}lastFoodUse=null;openPlatform()}}
@@ -837,7 +971,7 @@ async function api(body){const str=body&&JSON.stringify({key:SY.key,clientSchema
   const r=body?await fetch(SY.url,{method:'POST',body:str,keepalive:new Blob([str]).size<60000})
     :await fetch(SY.url+'?key='+encodeURIComponent(SY.key)+'&clientSchema=6');
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
-function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareFoodData(j.data&&j.data.p?j.data:{p:{}}),next=addDocumentRecipes(raw),imported=next!==raw,nextDay=dayOf(next);recipeCollectionPending=false;
+function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.data.p?j.data:{p:{}}),next=addDocumentRecipes(raw),imported=next!==raw,nextDay=dayOf(next);recipeCollectionPending=false;
   START_DAY=nextDay;next.cur=START_DAY===d0?c:periodOf(today());
   try{localStorage.setItem(KEY,JSON.stringify(next))}catch(e){START_DAY=d0;setSync('err');alert('불러온 기록을 이 기기에 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return false}
   S=next;SY.ver=j.ver;SY.dirty=false;SY.sent=[];if(j.data)setBase(JSON.stringify(j.data));stamp();render();if(imported)save();return true}
@@ -879,7 +1013,7 @@ function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pic
     if(!l||!r){const{tx,plan,...rest}=l||r;out.p[k]={...rest,tx:[]};continue}
     for(const f of new Set([...Object.keys(l),...Object.keys(r)]))if(f!=='tx'&&f!=='plan'){const v=pick(b[f],l[f],r[f]);if(v!==undefined)m[f]=v}
     m.tx=[];out.p[k]=m}
-  const flat=s=>{const o={};for(const k in s.p||{})for(const a of ['tx','plan'])for(const t of s.p[k][a]||[])o[a+t.id]={k,a,t};return o};
+  const flat=s=>{const o={};for(const k in s.p||{})for(const a of ['tx','plan'])for(const t of s.p[k][a]||[])o[a+t.id]={k,a,t:normalizePurchase(t)};return o};
   const fb=flat(B),fl=flat(L),fr=flat(R);
   for(const id of new Set([...Object.keys(fl),...Object.keys(fr)])){const b=fb[id],l=fl[id],r=fr[id];
     // 새로 생김 → 넣음 / 한쪽에서 지움 → 다른 쪽이 안 고쳤으면 지움 / 둘 다 있음 → 바꾼 쪽

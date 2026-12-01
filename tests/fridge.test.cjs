@@ -57,6 +57,49 @@ test('old ledger data loads without changing transactions and acquires a separat
   const a=app(old);assert.deepEqual(a.json('S.p["2026-10-01"].tx'),old.p['2026-10-01'].tx);assert.deepEqual(a.json('S.foods'),{});
 });
 
+test('legacy purchase details split only when both parts are clear and keep the original and food link',()=>{
+  const date='2026-10-03',key='2026-10-01';
+  const records=['마트(우유, 달걀)','점심(구내식당)','저녁(김밥, 편의점)','쿠팡 수세미','점심(김치찌개)','생활용품(방석, 고무)','문화상품권(5만원)']
+    .map((memo,i)=>({id:i+1,type:'out',amt:5000,cat:'식비',date,memo,foodStores:['chilled'],foodState:'done'}));
+  const a=app({p:{[key]:{start:100000,fixed:[],tx:records}}});
+  const migrated=a.json(`S.p['${key}'].tx`);
+  assert.deepEqual(migrated.slice(0,4).map(t=>[t.purchaseItem,t.purchasePlace,t.memo,t.purchaseOriginal,t.id,t.foodState]),[
+    ['우유, 달걀','마트','',records[0].memo,1,'done'],['점심','구내식당','',records[1].memo,2,'done'],
+    ['김밥','편의점','저녁',records[2].memo,3,'done'],['수세미','쿠팡','',records[3].memo,4,'done']
+  ]);
+  assert.deepEqual(migrated.slice(4),records.slice(4));
+  assert.deepEqual(JSON.parse(a.memory.get('my-gagyebu-v2')).p[key].tx,migrated);
+  assert.equal(a.run(`calc('${key}').spent`),35000);
+  assert.deepEqual(app(JSON.parse(a.memory.get('my-gagyebu-v2'))).json(`S.p['${key}'].tx`),migrated);
+  assert.equal(a.run(`[...purchaseReviewCard().matchAll(/class="item purchase-review-item/g)].length`),3);
+  a.run('openApp("ledger");openSheet(5)');
+  assert.equal(a.el('fMemo').value,'점심(김치찌개)');
+  a.el('fPurchaseItem').value='김치찌개';a.el('fPurchasePlace').value='동네 식당';a.el('fMemo').value='점심';
+  a.run('saveTx()');
+  assert.equal(a.run('needsPurchaseReview(findTx(5).t)'),false);
+  assert.equal(a.run('findTx(5).t.purchaseOriginal'),'점심(김치찌개)');
+  assert.equal(a.run('findTx(5).t.foodState'),'done');
+  a.run('openSheet(7);saveTx()');
+  assert.equal(a.run('needsPurchaseReview(findTx(7).t)'),true);
+  a.run('openSheet(7)');
+  a.el('fKeepPurchaseMemo').checked=true;
+  a.run('saveTx()');
+  assert.equal(a.run('needsPurchaseReview(findTx(7).t)'),false);
+  assert.equal(a.run('findTx(7).t.memo'),'문화상품권(5만원)');
+});
+
+test('automatic purchase splitting does not conflict with remote edits or recreate a deleted purchase',()=>{
+  const key='2026-10-01',t={id:1,type:'out',amt:5000,cat:'식비',date:'2026-10-03',memo:'마트(우유)'};
+  const baseline={p:{[key]:{start:100000,fixed:[],tx:[t]}}};
+  const a=app(baseline);
+  const remote=clone(baseline);a.context.baseline=baseline;a.context.remote=remote;
+  remote.p[key].tx[0].amt=6000;
+  const merged=a.json(`merge3(baseline,S,remote).p['${key}'].tx[0]`);
+  assert.equal(merged.amt,6000);assert.equal(merged.purchaseItem,'우유');
+  remote.p[key].tx=[];
+  assert.equal(a.run(`merge3(baseline,S,remote).p['${key}'].tx.length`),0);
+});
+
 test('card bills reduce the withdrawal period balance while purchases retain spending totals',()=>{
   const a=app({day:1,p:{
     '2025-12-01':{start:1000000,fixed:[],tx:[{id:1,type:'out',pay:'credit',amt:100000,back:20000,date:'2025-12-10',cat:'식비'}]},
@@ -461,10 +504,10 @@ test('three-way sync preserves expense edits alongside completing its food task'
   const result=a.json('merge3(JSON.stringify(base),left,right)');assert.equal(result.p[k].tx[0].foodState,'done');assert.equal(result.p[k].tx[0].memo,'메모 수정');assert.equal(result.p[k].tx[0].id,id);
 });
 test('a remote purchase date move stays in the correct period alongside local task completion',()=>{
-  const a=app();addPurchase(a);const base=a.json('S'),l=clone(base),r=clone(base),k=base.cur;
-  l.p[k].tx[0].foodState='done';const moved=r.p[k].tx.pop();moved.date='2026-12-02';r.p['2026-12-01']={start:0,fixed:[],tx:[moved]};
+  const a=app();addPurchase(a);const base=a.json('S'),l=clone(base),r=clone(base),k=base.cur,next=a.run('shiftPeriod(S.cur,1)');
+  l.p[k].tx[0].foodState='done';const moved=r.p[k].tx.pop();moved.date=next;r.p[next]={start:0,fixed:[],tx:[moved]};
   a.context.base=base;a.context.left=l;a.context.right=r;
-  const result=a.json('merge3(JSON.stringify(base),left,right)');assert.equal(result.p[k].tx.length,0);assert.equal(result.p['2026-12-01'].tx[0].foodState,'done');assert.equal(result.p['2026-12-01'].tx[0].date,'2026-12-02');
+  const result=a.json('merge3(JSON.stringify(base),left,right)');assert.equal(result.p[k].tx.length,0);assert.equal(result.p[next].tx[0].foodState,'done');assert.equal(result.p[next].tx[0].date,next);
 });
 test('sync preserves deletion and concurrent editing according to three-way rules',()=>{
   const a=app();a.context.b={x:{id:'x',name:'우유',quantity:1}};a.context.l={};a.context.r=clone(a.context.b);

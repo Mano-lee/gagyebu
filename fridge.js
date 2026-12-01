@@ -52,10 +52,11 @@ function updateFoodNav(){
   fab.querySelector('.fabt').textContent=activeApp==='tasks'?' 할 일·일정 추가':activeApp==='recipes'?' 레시피 추가':activeApp==='fridge'?' 식재료 추가':' 기록 추가';
 }
 function foodTaskSummary(){const n=pendingFoodTasks().length;return n?`<div class="card food-task food-task-summary"><div><strong>구매한 식재료를 등록해 주세요 · ${n}건</strong><p class="food-help">가계부에 체크한 식품이 냉장고에서 기다리고 있어요.</p></div><button class="btn" onclick="openApp('fridge','pending')">냉장고 보기</button></div>`:''}
-function foodSourceText(t){return `${t.date} · ${t.memo||t.cat} · ${won(t.amt)}`}
+function foodPurchaseTitle(t){return t.purchaseItem&&t.purchasePlace?`${t.purchaseItem} · ${t.purchasePlace}`:txTitle(t)}
+function foodSourceText(t){return `${t.date} · ${foodPurchaseTitle(t)} · ${won(t.amt)}`}
 function foodTaskCard(t,history=false){
   const n=foodsForTask(t.id).length,stores=t.foodStores.filter(s=>Object.hasOwn(FOOD_STORES,s)).map(s=>FOOD_STORES[s]).join(' · ');
-  return `<div class="card${history?'':' food-task'}"><div class="food-task-title"><strong>${esc(t.memo||t.cat)}</strong><span>${won(t.amt)}</span></div>
+  return `<div class="card${history?'':' food-task'}"><div class="food-task-title"><strong>${esc(foodPurchaseTitle(t))}</strong><span>${won(t.amt)}</span></div>
   <p class="food-task-meta">${t.date} · ${esc(stores)}<br>${n?`${n}개 품목 등록됨 · `:''}${history?(t.foodState==='skipped'?'등록할 식재료 없음':'등록 완료'):'구매한 제품을 하나씩 추가해 주세요.'}</p>
   <div class="food-actions"><button class="btn${history?' ghost':''}" onclick="openFoodTask(${t.id})">${history?'제품 추가·확인':'식재료 등록하기'}</button>${history?'':`<button class="btn ghost" onclick="skipFoodTask(${t.id})">등록할 식재료 없음</button>`}</div></div>`;
 }
@@ -208,7 +209,7 @@ function openFoodSheet(id=null,taskId=null){
   if(id&&!f)return;
   $('fdTitle').textContent=f?'식재료 수정':t?'구매 식재료 등록':'식재료 직접 등록';
   $('fdSource').hidden=!t;
-  $('fdSource').innerHTML=t?`<strong>${esc(t.memo||t.cat)}</strong><br>${t.date} · 결제 ${won(t.amt)} · ${t.foodStores.filter(s=>Object.hasOwn(FOOD_STORES,s)).map(s=>FOOD_STORES[s]).join(' · ')}<div class="food-help">구매 금액은 가계부에 한 번만 기록돼요. 제품별 가격은 입력하지 않아도 돼요.</div>`:'';
+  $('fdSource').innerHTML=t?`<strong>${esc(foodPurchaseTitle(t))}</strong><br>${t.date} · 결제 ${won(t.amt)} · ${t.foodStores.filter(s=>Object.hasOwn(FOOD_STORES,s)).map(s=>FOOD_STORES[s]).join(' · ')}<div class="food-help">구매 금액은 가계부에 한 번만 기록돼요. 제품별 가격은 입력하지 않아도 돼요.</div>`:'';
   const linked=f&&sourceTx(f.txId),source=linked?foodSourceText(linked):f&&f.sourceMemo;
   $('fdExtra').hidden=!f;$('fdExtra').open=false;
   $('fdExtraInfo').innerHTML=f?`<p>처음 수량 · ${foodAmount(f.initialQuantity??f.quantity)}${esc(f.unit||'개')}</p>${source?`<p>${linked?'연결된 장보기':'구매 메모'} · ${esc(source)}</p>`:''}${f.finishedAt?`<p>${FOOD_STATES[f.status]} · ${esc(f.finishedAt)}</p>`:''}`:'';
