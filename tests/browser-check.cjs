@@ -147,7 +147,8 @@ let browser,socket,profile;
     S.p=prepareLedgerData({...S,p:{[S.cur]:{start:null,fixed:[],tx:[
       {id:1,type:'out',date:today(),amt:5000,cat:'식비',memo:'마트(사과, 배)'},
       {id:2,type:'out',date:today(),amt:4000,cat:'식비',memo:'간식(커피)'},
-      {id:3,type:'out',date:today(),amt:7000,cat:'식비',memo:'점심(회사 앞 식당)'}
+      {id:3,type:'out',date:today(),amt:7000,cat:'식비',memo:'점심(회사 앞 식당)'},
+      {id:4,type:'out',date:today(),amt:12000,cat:'쇼핑',pay:'credit',purchaseItem:'세탁 세제',purchasePlace:'테스트 상점',memo:'행사 상품'}
     ]}}}).p;render();document.querySelector('.purchase-review summary').click()`);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.purchase-review[open] .purchase-review-item'),el=>Number(el.dataset.txId))`),[2]);
   assert.deepEqual(await evaluate(`[findTx(3).t.purchaseItem,findTx(3).t.purchasePlace]`),['점심밥','회사 앞 식당']);
@@ -160,8 +161,26 @@ let browser,socket,profile;
   assert.deepEqual(await evaluate(`['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value)`),['사과, 배','마트','']);
   assert.equal(await evaluate(`$('fOriginal').textContent.includes('마트(사과, 배)')`),true);
   const purchaseShot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,'ledger-purchase-mobile.png'),Buffer.from(purchaseShot.data,'base64'));
-  await evaluate(`closeSheet();S.p=__beforePurchaseReview;delete window.__beforePurchaseReview;save();render()`);
+  await evaluate(`closeSheet()`);
   await waitFor(()=>evaluate('!sheetHistoryBackPending'),'purchase review editor closed');
+  console.log('Checking that purchase autocomplete fills either the whole record or the place alone.');
+  await evaluate(`openSheet();setType('out','식비');setPay('chk');
+    $('fPurchaseItem').value='직접 입력한 품목';$('fMemo').value='직접 쓴 메모';$('fAmt').value='3200';
+    $('fPurchasePlace').focus();$('fPurchasePlace').value='테스트 상';$('fPurchasePlace').dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('#fPurchasePlaceSug button').click()`);
+  const purchaseDraft=()=>evaluate(`[...['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value),fCat,fPay,calcAmt()]`);
+  assert.deepEqual(await purchaseDraft(),['직접 입력한 품목','테스트 상점','직접 쓴 메모','식비','chk',3200]);
+  await evaluate(`$('fPurchasePlace').value='다른 구매처';$('fAmt').value='';
+    $('fPurchaseItem').focus();$('fPurchaseItem').value='세탁';$('fPurchaseItem').dispatchEvent(new Event('input',{bubbles:true}));
+    for(const key of ['ArrowDown','Enter'])$('fPurchaseItem').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}))`);
+  assert.deepEqual(await purchaseDraft(),['세탁 세제','테스트 상점','행사 상품','쇼핑','credit',12000]);
+  await evaluate(`$('fAmt').value='3200';$('fPurchaseItem').dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('#fPurchaseItemSug button').click();$('fMemo').focus();
+    $('fMemo').value='행사';$('fMemo').dispatchEvent(new Event('input',{bubbles:true}))`);
+  assert.equal(await evaluate('calcAmt()'),3200);
+  assert.equal(await evaluate(`document.querySelectorAll('#sheet .sug button').length`),0);
+  await evaluate(`closeSheet(true);S.p=__beforePurchaseReview;delete window.__beforePurchaseReview;save();render()`);
+  await waitFor(()=>evaluate('!sheetHistoryBackPending'),'autocomplete editor closed');
   await evaluate(`$('addRecord').click();$('fAmt').value='42000';$('fPurchaseItem').value='우유, 계란 등';$('fPurchasePlace').value='마트';$('fMemo').value='장보기';document.querySelector('#fFoodW input[value=chilled]').click();document.querySelector('#fFoodW input[value=pantry]').click();document.querySelector('#sheet .btn').click()`);
   assert.equal(await evaluate('pendingFoodTasks().length'),1);
   assert.deepEqual(await evaluate(`[cur().tx[0].purchaseItem,cur().tx[0].purchasePlace,cur().tx[0].memo]`),['우유, 계란 등','마트','장보기']);
