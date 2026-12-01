@@ -289,8 +289,7 @@ nav button.on{color:var(--accent);font-weight:700}
       <div class="keep-purchase-memo" id="fKeepPurchaseW" hidden><label><input type="checkbox" id="fKeepPurchaseMemo">이 기록은 메모만 남기기</label></div>
     </div>
     <label for="fMemo">메모</label>
-    <input id="fMemo" placeholder="남겨둘 내용 (선택)" autocomplete="off" oninput="suggest(this.id)" onfocus="suggest(this.id)" onblur="blurSug(this.id)" onkeydown="sugKey(event)">
-    <div class="sug" id="fSug"></div>
+    <input id="fMemo" placeholder="남겨둘 내용 (선택)" autocomplete="off">
     <p class="muted" id="fOriginal" hidden></p>
     <input id="fDate" type="date">
     <div id="fFoodW">
@@ -895,33 +894,40 @@ function splitBy(n){if(!calcAmt())return alert('금액을 먼저 입력해 주�
   if(splitN===n){setSplit(0);$('fBack').value='';return calcShow()}
   setSplit(n);applySplit()}
 // 자동완성은 입력 중인 칸에 맞춰 예전 기록을 찾는다.
-const suggestionFields={fPurchaseItem:'purchaseItem',fPurchasePlace:'purchasePlace',fMemo:'memo'};
-let sugs=[],sugOn=-1,sugField='fMemo';
-const suggestionBox=()=>$(sugField==='fMemo'?'fSug':sugField+'Sug');
-function suggest(field='fMemo'){
+const suggestionFields={fPurchaseItem:'purchaseItem',fPurchasePlace:'purchasePlace'};
+let sugs=[],sugOn=-1,sugField='fPurchaseItem';
+const suggestionBox=()=>$(sugField+'Sug');
+function suggest(field){
   hideSug();
   sugField=field;
   const q=$(field).value.trim(),seen=new Map(),key=suggestionFields[field];
   if(q)for(const k in S.p)for(const t of S.p[k].tx){
-    const m=key==='memo'?bare(t.memo||''):t[key]||'';
+    const m=t[key]||'';
     if(t.type!==(fType==='plan'?'out':fType)||!m.includes(q))continue;
     const o=seen.get(m);
     if(!o){const row={t,m,n:1};seen.set(m,row);sugs.push(row)}
     else{o.n++;if(t.date>o.t.date||(t.date===o.t.date&&t.id>o.t.id))o.t=t}}
   sugs=sugs.sort((a,b)=>b.m.startsWith(q)-a.m.startsWith(q)||b.t.date.localeCompare(a.t.date)).slice(0,6);
   drawSug(q)}
-function drawSug(q){suggestionBox().innerHTML=sugs.map(({t,m,n},i)=>`<button class="${i===sugOn?'on':''}" onmousedown="event.preventDefault()" onclick="useSug(${i})">
-  <div>${hiSug(m,q)}<small>${esc(t.cat)}${t.pay==='credit'?' · 신용카드':''} · 마지막 ${t.date.slice(5).replace('-','/')}${n>1?` · ${n}번`:''}</small></div>
-  <span class="am">${won(t.amt)}</span></button>`).join('')}
+function drawSug(q){
+  const byItem=sugField==='fPurchaseItem';
+  suggestionBox().innerHTML=sugs.map(({t,m,n},i)=>{
+    const details=byItem?[t.purchasePlace,t.cat,t.pay==='credit'?'신용카드':''].filter(Boolean).map(esc).join(' · '):'';
+    return `<button type="button" class="${i===sugOn?'on':''}" onmousedown="event.preventDefault()" onclick="useSug(${i})">
+      <div>${hiSug(m,q)}<small>${details?details+' · ':''}마지막 ${t.date.slice(5).replace('-','/')}${n>1?` · ${n}번`:''}</small></div>
+      ${byItem?`<span class="am">${won(t.amt)}</span>`:''}</button>`;
+  }).join('');
+}
 const hiSug=(m,q)=>{const i=m.indexOf(q);return esc(m.slice(0,i))+'<b>'+esc(q)+'</b>'+esc(m.slice(i+q.length))};
 function hideSug(){sugs=[];sugOn=-1;suggestionBox().innerHTML=''}
 function blurSug(field){setTimeout(()=>{if(sugField===field&&document.activeElement?.id!==field)hideSug()},150)}
-// 품목을 고르면 비어 있는 구매처도 채운다. 구매처를 고르면 그 칸만 채운다.
+// 품목은 이전 기록을 불러오고, 구매처는 그 칸만 채운다.
 function useSug(i){
   const {t,m}=sugs[i];
   $(sugField).value=m;
   if(sugField==='fPurchasePlace'){hideSug();return}
-  if(sugField==='fPurchaseItem'&&!$('fPurchasePlace').value.trim())$('fPurchasePlace').value=t.purchasePlace||'';
+  $('fPurchasePlace').value=t.purchasePlace||'';
+  $('fMemo').value=bare(t.memo||'');
   setType(fType,t.cat);
   if(fType==='out')setPay(t.pay||'chk');
   if(!calcAmt()){$('fAmt').value=t.amt.toLocaleString('ko-KR');splitN?applySplit():calcShow()}
