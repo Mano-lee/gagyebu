@@ -59,7 +59,7 @@ test('old ledger data loads without changing transactions and acquires a separat
 
 test('legacy purchase details split only when both parts are clear and keep the original and food link',()=>{
   const date='2026-10-03',key='2026-10-01';
-  const records=['마트(우유, 달걀)','점심(구내식당)','저녁(김밥, 편의점)','쿠팡 수세미','점심(김치찌개)','생활용품(방석, 고무)','문화상품권(5만원)']
+  const records=['마트(우유, 달걀)','점심(구내식당)','저녁(김밥, 편의점)','쿠팡 수세미','간식(커피)','생활용품(방석, 고무)','문화상품권(5만원)']
     .map((memo,i)=>({id:i+1,type:'out',amt:5000,cat:'식비',date,memo,foodStores:['chilled'],foodState:'done'}));
   const a=app({p:{[key]:{start:100000,fixed:[],tx:records}}});
   const migrated=a.json(`S.p['${key}'].tx`);
@@ -73,11 +73,11 @@ test('legacy purchase details split only when both parts are clear and keep the 
   assert.deepEqual(app(JSON.parse(a.memory.get('my-gagyebu-v2'))).json(`S.p['${key}'].tx`),migrated);
   assert.equal(a.run(`[...purchaseReviewCard().matchAll(/class="item purchase-review-item/g)].length`),3);
   a.run('openApp("ledger");openSheet(5)');
-  assert.equal(a.el('fMemo').value,'점심(김치찌개)');
-  a.el('fPurchaseItem').value='김치찌개';a.el('fPurchasePlace').value='동네 식당';a.el('fMemo').value='점심';
+  assert.equal(a.el('fMemo').value,'간식(커피)');
+  a.el('fPurchaseItem').value='커피';a.el('fPurchasePlace').value='동네 카페';a.el('fMemo').value='간식';
   a.run('saveTx()');
   assert.equal(a.run('needsPurchaseReview(findTx(5).t)'),false);
-  assert.equal(a.run('findTx(5).t.purchaseOriginal'),'점심(김치찌개)');
+  assert.equal(a.run('findTx(5).t.purchaseOriginal'),'간식(커피)');
   assert.equal(a.run('findTx(5).t.foodState'),'done');
   a.run('openSheet(7);saveTx()');
   assert.equal(a.run('needsPurchaseReview(findTx(7).t)'),true);
@@ -86,6 +86,21 @@ test('legacy purchase details split only when both parts are clear and keep the 
   a.run('saveTx()');
   assert.equal(a.run('needsPurchaseReview(findTx(7).t)'),false);
   assert.equal(a.run('findTx(7).t.memo'),'문화상품권(5만원)');
+});
+
+test('unclassified breakfast, lunch and dinner records move their parentheses into the purchase place',()=>{
+  const k='2026-10-01';
+  const names=['아침(동네 국밥집)','점심 (회사 앞 식당)','저녁（분식집 2호점）','아침()'];
+  const tx=names.map((memo,i)=>({id:i+1,type:'out',amt:5000,cat:'식비',date:'2026-10-03',memo}));
+  const a=app({p:{[k]:{start:100000,fixed:[],tx}}});
+  const records=a.json(`S.p['${k}'].tx`);
+  assert.deepEqual(records.slice(0,3).map(t=>[t.purchaseItem,t.purchasePlace,t.memo,t.purchaseOriginal]),[
+    ['아침밥','동네 국밥집','',names[0]],
+    ['점심밥','회사 앞 식당','',names[1]],
+    ['저녁밥','분식집 2호점','',names[2]]
+  ]);
+  assert.deepEqual(records[3],tx[3]);
+  assert.equal(a.run(`purchaseReviewCard().includes('확인할 구매 기록 · 1건')`),true);
 });
 
 test('automatic purchase splitting does not conflict with remote edits or recreate a deleted purchase',()=>{

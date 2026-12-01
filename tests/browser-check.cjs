@@ -146,11 +146,13 @@ let browser,socket,profile;
   await evaluate(`window.__beforePurchaseReview=S.p;
     S.p=prepareLedgerData({...S,p:{[S.cur]:{start:null,fixed:[],tx:[
       {id:1,type:'out',date:today(),amt:5000,cat:'식비',memo:'마트(사과, 배)'},
-      {id:2,type:'out',date:today(),amt:4000,cat:'식비',memo:'점심(커피)'}
+      {id:2,type:'out',date:today(),amt:4000,cat:'식비',memo:'간식(커피)'},
+      {id:3,type:'out',date:today(),amt:7000,cat:'식비',memo:'점심(회사 앞 식당)'}
     ]}}}).p;render();document.querySelector('.purchase-review summary').click()`);
-  assert.equal(await evaluate(`document.querySelector('.purchase-review[open] .purchase-review-item').textContent.includes('점심(커피)')`),true);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.purchase-review[open] .purchase-review-item'),el=>Number(el.dataset.txId))`),[2]);
+  assert.deepEqual(await evaluate(`[findTx(3).t.purchaseItem,findTx(3).t.purchasePlace]`),['점심밥','회사 앞 식당']);
   await evaluate(`document.querySelector('.purchase-review-item').click()`);
-  assert.deepEqual(await evaluate(`['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value)`),['','','점심(커피)']);
+  assert.deepEqual(await evaluate(`['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value)`),['','','간식(커피)']);
   await evaluate(`$('fPurchaseItem').value='커피';$('fPurchasePlace').value='테스트 카페';$('fMemo').value='점심';saveTx()`);
   await waitFor(()=>evaluate('!sheetHistoryBackPending'),'purchase review saved');
   assert.equal(await evaluate(`document.querySelector('.purchase-review')===null`),true);

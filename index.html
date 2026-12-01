@@ -450,6 +450,10 @@ function splitLegacyPurchase(text){
       const segments=inside.split(/[,，]/).map(s=>s.trim());
       if(segments.length>1&&segments.every(Boolean)&&isKnownPurchasePlace(segments.at(-1))){
         purchasePlace=segments.pop();purchaseItem=segments.join(', ');memo=head;
+      }else if(inside&&/^(아침|점심|저녁)$/.test(head)){
+        // 확인 목록에 남던 식사 기록은 괄호 안 전체가 구매처다.
+        purchaseItem=head+'밥';
+        purchasePlace=inside;
       }
     }
   }else if(!/[()（）]/.test(original)){
