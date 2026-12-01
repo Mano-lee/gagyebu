@@ -921,13 +921,12 @@ function drawSug(q){
 const hiSug=(m,q)=>{const i=m.indexOf(q);return esc(m.slice(0,i))+'<b>'+esc(q)+'</b>'+esc(m.slice(i+q.length))};
 function hideSug(){sugs=[];sugOn=-1;suggestionBox().innerHTML=''}
 function blurSug(field){setTimeout(()=>{if(sugField===field&&document.activeElement?.id!==field)hideSug()},150)}
-// 품목은 이전 기록을 불러오고, 구매처는 그 칸만 채운다.
+// 품목은 이전 기록의 구매처·분류·결제수단을 불러온다. 메모는 직접 입력한다.
 function useSug(i){
   const {t,m}=sugs[i];
   $(sugField).value=m;
   if(sugField==='fPurchasePlace'){hideSug();return}
   $('fPurchasePlace').value=t.purchasePlace||'';
-  $('fMemo').value=bare(t.memo||'');
   setType(fType,t.cat);
   if(fType==='out')setPay(t.pay||'chk');
   if(!calcAmt()){$('fAmt').value=t.amt.toLocaleString('ko-KR');splitN?applySplit():calcShow()}
