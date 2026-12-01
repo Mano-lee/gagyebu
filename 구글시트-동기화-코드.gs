@@ -62,14 +62,15 @@ function writeList(data) {
   const rows = [];
   Object.keys(data.p || {}).forEach(k => data.p[k].tx.forEach(t =>
     rows.push([t.date, names[t.type] || t.type, t.cat, t.type === 'out' ? -t.amt : t.amt, t.back || '',
-      t.type === 'out' ? -(t.amt - (t.back || 0)) : t.amt, "'" + (t.memo || '')])));
+      t.type === 'out' ? -(t.amt - (t.back || 0)) : t.amt, "'" + (t.memo || ''),
+      "'" + (t.purchaseItem || ''), "'" + (t.purchasePlace || '')])));
   rows.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);
   const sh = sheet('내역');
   sh.clearContents();
-  sh.getRange(1, 1, 1, 7).setValues([['날짜', '구분', '분류', '금액', '돌려받은 돈', '내 몫', '메모']]).setFontWeight('bold');
+  sh.getRange(1, 1, 1, 9).setValues([['날짜', '구분', '분류', '금액', '돌려받은 돈', '내 몫', '메모', '구매 품목', '구매한 곳']]).setFontWeight('bold');
   sh.setFrozenRows(1);
   if (rows.length) {
-    sh.getRange(2, 1, rows.length, 7).setValues(rows);
+    sh.getRange(2, 1, rows.length, 9).setValues(rows);
     sh.getRange(2, 4, rows.length, 3).setNumberFormat('#,##0');
   }
 }

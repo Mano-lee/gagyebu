@@ -142,8 +142,27 @@ let browser,socket,profile;
   assert.deepEqual(await spendingSummary(),['9,000원','0원','9,000원']);
   await evaluate(`S.p=__cardBudgetState.p;S.cur=__cardBudgetState.cur;S.day=__cardBudgetState.day;S.cardDay=__cardBudgetState.cardDay;START_DAY=__cardBudgetState.startDay;window.Date=__cardBudgetState.Date;delete window.__cardBudgetState;save();render()`);
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await evaluate(`document.getElementById('addRecord').click();$('fAmt').value='42000';$('fMemo').value='마트(우유, 계란 등)';document.querySelector('#fFoodW input[value=chilled]').click();document.querySelector('#fFoodW input[value=pantry]').click();document.querySelector('#sheet .btn').click()`);
+  console.log('Checking purchase fields and the review list for older records.');
+  await evaluate(`window.__beforePurchaseReview=S.p;
+    S.p=prepareLedgerData({...S,p:{[S.cur]:{start:null,fixed:[],tx:[
+      {id:1,type:'out',date:today(),amt:5000,cat:'식비',memo:'마트(사과, 배)'},
+      {id:2,type:'out',date:today(),amt:4000,cat:'식비',memo:'점심(커피)'}
+    ]}}}).p;render();document.querySelector('.purchase-review summary').click()`);
+  assert.equal(await evaluate(`document.querySelector('.purchase-review[open] .purchase-review-item').textContent.includes('점심(커피)')`),true);
+  await evaluate(`document.querySelector('.purchase-review-item').click()`);
+  assert.deepEqual(await evaluate(`['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value)`),['','','점심(커피)']);
+  await evaluate(`$('fPurchaseItem').value='커피';$('fPurchasePlace').value='테스트 카페';$('fMemo').value='점심';saveTx()`);
+  await waitFor(()=>evaluate('!sheetHistoryBackPending'),'purchase review saved');
+  assert.equal(await evaluate(`document.querySelector('.purchase-review')===null`),true);
+  await evaluate(`openSheet(1)`);
+  assert.deepEqual(await evaluate(`['fPurchaseItem','fPurchasePlace','fMemo'].map(id=>$(id).value)`),['사과, 배','마트','']);
+  assert.equal(await evaluate(`$('fOriginal').textContent.includes('마트(사과, 배)')`),true);
+  const purchaseShot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,'ledger-purchase-mobile.png'),Buffer.from(purchaseShot.data,'base64'));
+  await evaluate(`closeSheet();S.p=__beforePurchaseReview;delete window.__beforePurchaseReview;save();render()`);
+  await waitFor(()=>evaluate('!sheetHistoryBackPending'),'purchase review editor closed');
+  await evaluate(`$('addRecord').click();$('fAmt').value='42000';$('fPurchaseItem').value='우유, 계란 등';$('fPurchasePlace').value='마트';$('fMemo').value='장보기';document.querySelector('#fFoodW input[value=chilled]').click();document.querySelector('#fFoodW input[value=pantry]').click();document.querySelector('#sheet .btn').click()`);
   assert.equal(await evaluate('pendingFoodTasks().length'),1);
+  assert.deepEqual(await evaluate(`[cur().tx[0].purchaseItem,cur().tx[0].purchasePlace,cur().tx[0].memo]`),['우유, 계란 등','마트','장보기']);
   assert.equal(await evaluate('foodItems().length'),0);
   assert.equal(await evaluate('calc(S.cur).spent'),42000);
   console.log('Checking native Back for ledger records, planned expenses and fixed expenses.');
