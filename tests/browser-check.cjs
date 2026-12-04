@@ -153,7 +153,10 @@ let browser,socket,profile;
   assert.deepEqual(await groups('#statsPayments'),[['신용카드','53,000원'],['체크·현금','30,000원']]);
   assert.equal(await evaluate(`$('view').textContent.includes('구매처별 지출')`),false);
   assert.deepEqual(await groups('#statsCategories'),[['쇼핑','53,000원'],['식비','30,000원']]);
-  assert.equal(await evaluate(`document.querySelectorAll('#statsDays .stats-group').length`),5);
+  assert.deepEqual(await groups('#statsWeeks'),[
+    ['12월 20일','8,000원'],['12월 13~19일','0원'],['12월 6~12일','0원'],
+    ['11월 29일~12월 5일','37,000원'],['11월 22~28일','5,000원'],['11월 21일','33,000원']
+  ]);
   for(const width of [320,390,1280]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<960});
     assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),`Ledger statistics overflow at ${width}px`);
@@ -164,12 +167,15 @@ let browser,socket,profile;
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#statsPayments [data-payment="credit"][open] .stats-tx'),el=>Number(el.dataset.txId))`),[20261220,20261201,20261124,20261121]);
   await evaluate(`document.querySelector('#statsPayments [data-payment="check"] summary').click()`);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#statsPayments [data-payment="check"][open] .stats-tx'),el=>Number(el.dataset.txId))`),[1]);
+  await evaluate(`Array.from(document.querySelectorAll('#statsWeeks summary')).find(el=>el.textContent.includes('11월 29일~12월 5일')).click()`);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#statsWeeks details[open] .stats-tx'),el=>Number(el.dataset.txId))`),[1,20261201]);
   await evaluate(`document.querySelector('#statsCategories summary').click();document.querySelector('#statsCategories [data-tx-id="20261121"]').click()`);
   assert.deepEqual(await evaluate(`[editId,$('fAmt').value,$('fBack').value,$('fPurchasePlace').value]`),[20261121,'60,000','27,000','테스트 마트']);
   await evaluate(`window.history.back()`);
   await waitFor(()=>evaluate(`tab==='stats'&&!$('sheet').classList.contains('show')`),'back returns to statistics');
   await evaluate(`$('ledgerHeader').querySelector('.mnav button:last-child').click()`);
   assert.equal(await evaluate(`document.querySelector('.stats-amount').textContent`),'9,000원');
+  assert.deepEqual((await groups('#statsWeeks')).at(-1),['12월 21~26일','9,000원']);
   await evaluate(`movePeriod(1)`);
   assert.ok(await evaluate(`$('view').textContent.includes('이번 기간에 지출 기록이 없어요')`));
   await evaluate(`go('home')`);
