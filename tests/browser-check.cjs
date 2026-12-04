@@ -154,8 +154,8 @@ let browser,socket,profile;
   assert.equal(await evaluate(`$('view').textContent.includes('구매처별 지출')`),false);
   assert.deepEqual(await groups('#statsCategories'),[['쇼핑','53,000원'],['식비','30,000원']]);
   assert.deepEqual(await groups('#statsWeeks'),[
-    ['12월 20일','8,000원'],['12월 13~19일','0원'],['12월 6~12일','0원'],
-    ['11월 29일~12월 5일','37,000원'],['11월 22~28일','5,000원'],['11월 21일','33,000원']
+    ['11월 21일','33,000원'],['11월 22~28일','5,000원'],['11월 29일~12월 5일','37,000원'],
+    ['12월 6~12일','0원'],['12월 13~19일','0원'],['12월 20일','8,000원']
   ]);
   for(const width of [320,390,1280]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<960});
@@ -175,7 +175,7 @@ let browser,socket,profile;
   await waitFor(()=>evaluate(`tab==='stats'&&!$('sheet').classList.contains('show')`),'back returns to statistics');
   await evaluate(`$('ledgerHeader').querySelector('.mnav button:last-child').click()`);
   assert.equal(await evaluate(`document.querySelector('.stats-amount').textContent`),'9,000원');
-  assert.deepEqual((await groups('#statsWeeks')).at(-1),['12월 21~26일','9,000원']);
+  assert.deepEqual((await groups('#statsWeeks'))[0],['12월 21~26일','9,000원']);
   await evaluate(`movePeriod(1)`);
   assert.ok(await evaluate(`$('view').textContent.includes('이번 기간에 지출 기록이 없어요')`));
   await evaluate(`go('home')`);
