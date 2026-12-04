@@ -733,7 +733,6 @@ function groupLedgerExpenses(expenses,keyFor){
   }
   return groups;
 }
-const statsPlace=t=>String(t.purchasePlace||'').trim().replace(/\s+/g,' ');
 const statsRatio=(amount,total)=>total>0?Math.max(0,Math.min(100,100*amount/total)):0;
 function ledgerStatsGroup(kind,key,label,group,total){
   const {total:amount,records}=group;
@@ -757,13 +756,10 @@ function ledgerStats(m,c){
     <div class="card stats-overview"><h2>이번 기간에 지출 기록이 없어요</h2><p class="muted">상단에서 다른 기간의 통계를 볼 수 있어요.</p></div></section>`;
 
   const payments=groupLedgerExpenses(expenses,t=>t.pay==='credit'?'credit':'check');
-  const places=groupLedgerExpenses(expenses,t=>statsPlace(t).toLocaleLowerCase('ko-KR'));
-  const categories=groupLedgerExpenses(expenses,t=>t.cat);
+  const categories=[...groupLedgerExpenses(expenses,t=>t.cat)].sort(([,a],[,b])=>b.total-a.total);
   const days=groupLedgerExpenses(expenses,t=>t.date);
   const empty={total:0,records:[]};
   const credit=payments.get('credit')||empty,check=payments.get('check')||empty;
-  const ranking=(kind,groups,labelFor)=>[...groups].sort(([,a],[,b])=>b.total-a.total)
-    .map(([key,group])=>ledgerStatsGroup(kind,key,labelFor(key,group),group,c.spent)).join('');
   return `<section class="ledger-stats" aria-labelledby="statsTitle">
     ${heading}
     <section class="card stats-overview" aria-labelledby="statsOverviewTitle">
@@ -782,16 +778,13 @@ function ledgerStats(m,c){
       ${ledgerStatsGroup('payment','check','체크·현금',check,c.spent)}
     </section>
     <div class="stats-grid">
-      <section class="card" id="statsPlaces" aria-labelledby="statsPlacesTitle"><h2 id="statsPlacesTitle">구매처별 지출</h2>
-        ${ranking('place',places,(_key,group)=>statsPlace(group.records[0])||'구매처 미입력')}
-      </section>
       <section class="card" id="statsCategories" aria-labelledby="statsCategoriesTitle"><h2 id="statsCategoriesTitle">분류별 지출</h2>
-        ${ranking('category',categories,key=>key||'분류 미입력')}
+        ${categories.map(([key,group])=>ledgerStatsGroup('category',key,key||'분류 미입력',group,c.spent)).join('')}
+      </section>
+      <section class="card" id="statsDays" aria-labelledby="statsDaysTitle"><h2 id="statsDaysTitle">일별 지출</h2>
+        ${[...days].map(([key,group])=>ledgerStatsGroup('day',key,dayLabel(key),group,c.spent)).join('')}
       </section>
     </div>
-    <section class="card" id="statsDays" aria-labelledby="statsDaysTitle"><h2 id="statsDaysTitle">일별 지출</h2>
-      ${[...days].map(([key,group])=>ledgerStatsGroup('day',key,dayLabel(key),group,c.spent)).join('')}
-    </section>
   </section>`;
 }
 
