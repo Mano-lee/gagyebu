@@ -733,6 +733,24 @@ function groupLedgerExpenses(expenses,keyFor){
   }
   return groups;
 }
+function ledgerStatsWeeks(expenses,startDate,endDate){
+  const dayMs=86400000;
+  const weekStart=time=>time-new Date(time).getUTCDay()*dayMs;
+  const start=Date.parse(startDate),end=Date.parse(endDate);
+  const groups=groupLedgerExpenses(expenses,t=>weekStart(Date.parse(t.date)));
+  const weeks=[];
+  for(let time=weekStart(start);time<end;time+=7*dayMs){
+    const from=new Date(Math.max(start,time)),to=new Date(Math.min(end-dayMs,time+6*dayMs));
+    const month=from.getUTCMonth()+1,firstDay=from.getUTCDate();
+    const lastMonth=to.getUTCMonth()+1,lastDay=to.getUTCDate();
+    const suffix=month===lastMonth?`${lastDay}일`:`${lastMonth}월 ${lastDay}일`;
+    const label=from.getTime()===to.getTime()?`${month}월 ${firstDay}일`:
+      `${month}월 ${firstDay}${month===lastMonth?'':'일'}~${suffix}`;
+    const group=groups.get(time)||{total:0,records:[]};
+    weeks.push({time,label,group});
+  }
+  return weeks.reverse();
+}
 const statsRatio=(amount,total)=>total>0?Math.max(0,Math.min(100,100*amount/total)):0;
 function ledgerStatsGroup(kind,key,label,group,total){
   const {total:amount,records}=group;
@@ -757,7 +775,8 @@ function ledgerStats(m,c){
 
   const payments=groupLedgerExpenses(expenses,t=>t.pay==='credit'?'credit':'check');
   const categories=[...groupLedgerExpenses(expenses,t=>t.cat)].sort(([,a],[,b])=>b.total-a.total);
-  const days=groupLedgerExpenses(expenses,t=>t.date);
+  const activeDays=new Set(expenses.map(t=>t.date)).size;
+  const weeks=ledgerStatsWeeks(expenses,S.cur,shiftPeriod(S.cur,1));
   const empty={total:0,records:[]};
   const credit=payments.get('credit')||empty,check=payments.get('check')||empty;
   return `<section class="ledger-stats" aria-labelledby="statsTitle">
@@ -766,7 +785,7 @@ function ledgerStats(m,c){
       <h2 id="statsOverviewTitle">이번 기간 지출 <b class="stats-amount">${won(c.spent)}</b></h2>
       <div class="stats-quick">
         <div>결제 건수<b>${expenses.length}건</b></div>
-        <div>기록한 날<b>${days.size}일</b></div>
+        <div>기록한 날<b>${activeDays}일</b></div>
         <div>건당 평균<b>${won(c.spent/expenses.length)}</b></div>
       </div>
       <p class="muted">지출 기록 기준 · 더치페이로 돌려받은 돈을 뺀 금액</p>
@@ -781,8 +800,8 @@ function ledgerStats(m,c){
       <section class="card" id="statsCategories" aria-labelledby="statsCategoriesTitle"><h2 id="statsCategoriesTitle">분류별 지출</h2>
         ${categories.map(([key,group])=>ledgerStatsGroup('category',key,key||'분류 미입력',group,c.spent)).join('')}
       </section>
-      <section class="card" id="statsDays" aria-labelledby="statsDaysTitle"><h2 id="statsDaysTitle">일별 지출</h2>
-        ${[...days].map(([key,group])=>ledgerStatsGroup('day',key,dayLabel(key),group,c.spent)).join('')}
+      <section class="card" id="statsWeeks" aria-labelledby="statsWeeksTitle"><h2 id="statsWeeksTitle">주별 지출 <span class="muted">일~토</span></h2>
+        ${weeks.map(({time,label,group})=>ledgerStatsGroup('week',time,label,group,c.spent)).join('')}
       </section>
     </div>
   </section>`;
