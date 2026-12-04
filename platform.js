@@ -45,7 +45,7 @@ function commitAppRoute(route){
 }
 function normalizeAppRoute(id,section=''){
   if(id==='tasks')return {id,section:['today','calendar','inbox','done'].includes(section)?section:'today'};
-  if(id==='ledger')return {id,section:['home','list','set'].includes(section)?section:'home'};
+  if(id==='ledger')return {id,section:['home','list','stats','set'].includes(section)?section:'home'};
   if(id==='fridge')return {id,section:['active','pending','history','soon'].includes(section)?section:'active'};
   if(id==='recipes')return {id,section:section==='favorites'||/^[a-zA-Z0-9_-]+$/.test(section)&&Object.hasOwn(S.recipes||{},section)?section:'all'};
   return {id:id==='settings'?'settings':'platform',section:''};

@@ -133,6 +133,41 @@ nav button.on{color:var(--accent);font-weight:700}
 .purchase-review-item>span:first-child{min-width:0;overflow-wrap:anywhere}
 .purchase-review-item .chev{flex:none}
 #fOriginal{margin-bottom:10px;overflow-wrap:anywhere}
+.ledger-stats-header>.lbl,.ledger-stats-header>.big,.ledger-stats-header>.pills{display:none}
+.ledger-stats{--stats-check:#a76439}
+.ledger-stats h1{font-size:23px;line-height:1.25}
+.stats-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.stats-add{display:none;width:auto;margin:0;padding:8px 12px;font-size:13px}
+.stats-date{font-size:13px;color:#56665e;margin-top:4px}
+.stats-overview{margin-top:14px}
+.stats-overview .stats-amount{display:block;margin:3px 0 4px;font-size:30px;color:var(--accent);overflow-wrap:anywhere}
+.stats-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 10px}
+.stats-quick>div{background:var(--bg);border-radius:10px;padding:8px 9px;font-size:12px}
+.stats-quick b{display:block;margin-top:3px;font-size:14px;overflow-wrap:anywhere}
+.stats-payment-bar{display:flex;height:7px;background:var(--bg);border-radius:5px;overflow:hidden;margin-bottom:8px}
+.stats-payment-bar span{background:var(--accent)}
+.stats-payment-bar span+span{background:var(--stats-check)}
+.stats-group{border-bottom:1px solid var(--line)}
+.stats-group:last-child{border-bottom:0}
+.stats-group summary,.stats-group-head{padding:10px 0}
+.stats-group summary{list-style:none;cursor:pointer}
+.stats-group summary::-webkit-details-marker{display:none}
+.stats-group summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.stats-group-label{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;font-size:14px}
+.stats-group-label>span:first-child{min-width:0;overflow-wrap:anywhere}
+.stats-group-label b{overflow-wrap:anywhere}
+.stats-group-label .chev{margin:0;width:10px;text-align:center}
+.stats-group[open]>summary .chev{transform:rotate(90deg)}
+.stats-group-meta{display:block;font-size:12px;color:#56665e;margin-top:3px}
+.stats-group-bar{display:block;height:5px;background:var(--bg);border-radius:3px;overflow:hidden;margin-top:7px}
+.stats-group-bar span{display:block;height:100%;background:var(--accent)}
+.stats-group[data-payment="check"] .stats-group-bar span{background:var(--stats-check)}
+.stats-records{border-radius:10px;padding:0 9px;margin-bottom:8px;background:#fbfaf7}
+.stats-records .item>span:first-child{min-width:0;overflow-wrap:anywhere}
+.stats-records .item>span:last-child{flex:none}
+.stats-tx{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left;cursor:pointer}
+.tx-amount{display:flex;align-items:center}
+.stats-grid>*{min-width:0}
 .keep-purchase-memo label{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .keep-purchase-memo input{width:auto;margin:0;accent-color:var(--accent)}
 .amt{font-size:26px;font-weight:700;text-align:right}
@@ -154,6 +189,12 @@ nav button.on{color:var(--accent);font-weight:700}
 .sy{font-size:11px;opacity:.75;margin-top:10px;text-align:right}
 .sy:empty{display:none}
 .brand,.fabt{display:none}
+
+@media (max-width:959px){
+  #ledgerHeader.ledger-stats-header~.fab{display:none}
+  .stats-add{display:block}
+  .stats-date{display:none}
+}
 
 /* ---- 데스크탑: 왼쪽 고정 패널 + 요약·내역 두 칸 ---- */
 @media (min-width:960px){
@@ -183,6 +224,7 @@ nav button.on{color:var(--accent);font-weight:700}
   #t-list{display:none}
   main{padding:28px 32px;max-width:1300px}
   .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+  .stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
   .setg{column-count:2;column-gap:20px;max-width:980px}
   .setg .card{break-inside:avoid}
   .card{padding:20px}
@@ -210,7 +252,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <div class="platform-backbar"><button id="backToPlatform" onclick="openPlatform()">← 플랫폼 홈</button><span id="appLabel">가계부</span></div>
 <header id="ledgerHeader">
   <div class="brand">가계부</div>
-  <div class="mnav"><button onclick="movePeriod(-1)">‹</button><span id="plabel"></span><button onclick="movePeriod(1)">›</button></div>
+  <div class="mnav"><button type="button" onclick="movePeriod(-1)" aria-label="이전 예산 기간">‹</button><span id="plabel"></span><button type="button" onclick="movePeriod(1)" aria-label="다음 예산 기간">›</button></div>
   <div class="lbl">고정지출·카드 대금 빼고 남은 돈</div>
   <div class="big" id="remain"></div>  <div class="pills">
     <div class="pill">이번 기간 수입<b id="pInc"></b></div>
@@ -245,6 +287,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <nav id="ledgerNav" aria-label="가계부 메뉴">
   <button id="t-home" onclick="go('home')">요약</button>
   <button id="t-list" onclick="go('list')">내역</button>
+  <button id="t-stats" onclick="go('stats')">통계·요약</button>
   <button id="t-set" onclick="go('set')">가계부 설정</button>
 </nav>
 <nav id="fridgeNav" aria-label="냉장고 메뉴" hidden>
@@ -546,9 +589,10 @@ function render(){
   $('pCreditSpent').textContent=won(c.cardSpent);
   $('pPlanned').textContent=c.planned?`지출 예정 ${won(c.planned)}`:'';
   const t=wide.matches&&tab==='list'?'home':tab;
-  ['home','list','set'].forEach(x=>{$('t-'+x).classList.toggle('on',activeApp==='ledger'&&x===t);$('t-'+x).setAttribute('aria-current',activeApp==='ledger'&&x===t?'page':'false')});
+  ['home','list','stats','set'].forEach(x=>{$('t-'+x).classList.toggle('on',activeApp==='ledger'&&x===t);$('t-'+x).setAttribute('aria-current',activeApp==='ledger'&&x===t?'page':'false')});
+  $('ledgerHeader').classList.toggle('ledger-stats-header',activeApp==='ledger'&&t==='stats');
   updatePlatformShell();
-  $('view').innerHTML=activeApp==='platform'?platformPage():activeApp==='settings'?sharedSettings():activeApp==='tasks'?taskPage():activeApp==='recipes'?recipePage():activeApp==='fridge'?fridgePage():t==='set'?settings(m):t==='list'?list(m)
+  $('view').innerHTML=activeApp==='platform'?platformPage():activeApp==='settings'?sharedSettings():activeApp==='tasks'?taskPage():activeApp==='recipes'?recipePage():activeApp==='fridge'?fridgePage():t==='set'?settings(m):t==='list'?list(m):t==='stats'?ledgerStats(m,c)
     :wide.matches?`<div class="cols"><div>${home(m,c)}</div><div>${list(m)}</div></div>`:home(m,c);
   updateFoodNav();
 }
@@ -559,8 +603,9 @@ function txTitle(t){return t.purchaseItem||t.purchasePlace||t.memo||t.cat}
 function txPurchaseDetails(t){
   return [t.purchaseItem&&t.purchasePlace,t.memo&&t.memo!==txTitle(t)&&t.memo].filter(Boolean).map(esc).join(' · ');
 }
-function txRow(t){const details=txPurchaseDetails(t);return `<div class="item tap" onclick="openSheet(${t.id})"><div>${esc(txTitle(t))}${details?`<small>${details}</small>`:''}<small>${t.date.slice(5).replace('-','/')} · ${esc(t.cat)}${t.type==='plan'?' · 예정':''}${t.pay==='credit'?' · 신용카드':''}${t.back?` · ${won(t.amt)} 결제 · ${won(t.back)} 받음`:''}</small></div>
-  <div style="display:flex;align-items:center"><span class="${t.type}">${t.type==='in'?'+':net(t)?'-':''}${won(net(t))}</span><span class="chev">›</span></div></div>`}
+function txRowContents(t){const details=txPurchaseDetails(t);return `<span>${esc(txTitle(t))}${details?`<small>${details}</small>`:''}<small>${t.date.slice(5).replace('-','/')} · ${esc(t.cat)}${t.type==='plan'?' · 예정':''}${t.pay==='credit'?' · 신용카드':''}${t.back?` · ${won(t.amt)} 결제 · ${won(t.back)} 받음`:''}</small></span>
+  <span class="tx-amount"><span class="${t.type}">${t.type==='in'?'+':net(t)?'-':''}${won(net(t))}</span><span class="chev" aria-hidden="true">›</span></span>`}
+function txRow(t){return `<div class="item tap" onclick="openSheet(${t.id})">${txRowContents(t)}</div>`}
 function dayLabel(d){const w='일월화수목금토'[new Date(d+'T00:00').getDay()];return `${Number(d.slice(5,7))}월 ${Number(d.slice(8))}일 (${w})`}
 
 // ---- 신용카드 대금: 전월 1일~말일 사용분이 결제일에 출금 ----
@@ -670,6 +715,85 @@ function list(m){
   h+=`<p class="muted" style="margin:0 4px 8px">기록을 누르면 수정하거나 삭제할 수 있어요.</p><div class="card"><h2>전체 내역 <span class="muted">${m.tx.length}건</span></h2><div class="txl">`;let last='';
   [...m.tx].sort(byDate).forEach(t=>{if(t.date!==last){last=t.date;h+=`<div class="day">${dayLabel(t.date)}</div>`}h+=txRow(t)});
   return h+'</div></div>'}
+
+const ledgerStatsOpen=new Set();
+function rememberLedgerStats(details){
+  if(!details.isConnected)return;
+  if(details.open)ledgerStatsOpen.add(details.dataset.statsKey);
+  else ledgerStatsOpen.delete(details.dataset.statsKey);
+}
+function groupLedgerExpenses(expenses,keyFor){
+  const groups=new Map();
+  for(const t of expenses){
+    const key=keyFor(t);
+    if(!groups.has(key))groups.set(key,{total:0,records:[]});
+    const group=groups.get(key);
+    group.total+=net(t);
+    group.records.push(t);
+  }
+  return groups;
+}
+const statsPlace=t=>String(t.purchasePlace||'').trim().replace(/\s+/g,' ');
+const statsRatio=(amount,total)=>total>0?Math.max(0,Math.min(100,100*amount/total)):0;
+function ledgerStatsGroup(kind,key,label,group,total){
+  const {total:amount,records}=group;
+  const ratio=statsRatio(amount,total);
+  const payAttr=kind==='payment'?` data-payment="${key}"`:'';
+  const labelHTML=`<span class="stats-group-label"><span>${esc(label)}</span><b>${won(amount)}</b>${records.length?'<span class="chev" aria-hidden="true">›</span>':''}</span>
+    <span class="stats-group-meta">${records.length}건 · ${Math.round(ratio)}%</span>
+    <span class="stats-group-bar" aria-hidden="true"><span style="width:${ratio}%"></span></span>`;
+  if(!records.length)return `<div class="stats-group stats-group-head"${payAttr}>${labelHTML}</div>`;
+  const expansionKey=JSON.stringify([S.cur,kind,key]);
+  return `<details class="stats-group"${payAttr} data-stats-key="${esc(expansionKey)}"${ledgerStatsOpen.has(expansionKey)?' open':''} ontoggle="rememberLedgerStats(this)">
+    <summary>${labelHTML}</summary>
+    <div class="stats-records">${records.map(t=>`<button type="button" class="item tap stats-tx" data-tx-id="${esc(t.id)}" onclick="openSheet(Number(this.dataset.txId))">${txRowContents(t)}</button>`).join('')}</div>
+  </details>`;
+}
+function ledgerStats(m,c){
+  const expenses=m.tx.filter(t=>t.type==='out').sort(byDate);
+  const heading=`<div class="stats-heading"><div><h1 id="statsTitle">지출 통계</h1><div class="stats-date">${periodLabel(S.cur)}</div></div>
+    <button type="button" class="btn ghost stats-add" onclick="openSheet()">+ 기록 추가</button></div>`;
+  if(!expenses.length)return `<section class="ledger-stats" aria-labelledby="statsTitle">${heading}
+    <div class="card stats-overview"><h2>이번 기간에 지출 기록이 없어요</h2><p class="muted">상단에서 다른 기간의 통계를 볼 수 있어요.</p></div></section>`;
+
+  const payments=groupLedgerExpenses(expenses,t=>t.pay==='credit'?'credit':'check');
+  const places=groupLedgerExpenses(expenses,t=>statsPlace(t).toLocaleLowerCase('ko-KR'));
+  const categories=groupLedgerExpenses(expenses,t=>t.cat);
+  const days=groupLedgerExpenses(expenses,t=>t.date);
+  const empty={total:0,records:[]};
+  const credit=payments.get('credit')||empty,check=payments.get('check')||empty;
+  const ranking=(kind,groups,labelFor)=>[...groups].sort(([,a],[,b])=>b.total-a.total)
+    .map(([key,group])=>ledgerStatsGroup(kind,key,labelFor(key,group),group,c.spent)).join('');
+  return `<section class="ledger-stats" aria-labelledby="statsTitle">
+    ${heading}
+    <section class="card stats-overview" aria-labelledby="statsOverviewTitle">
+      <h2 id="statsOverviewTitle">이번 기간 지출 <b class="stats-amount">${won(c.spent)}</b></h2>
+      <div class="stats-quick">
+        <div>결제 건수<b>${expenses.length}건</b></div>
+        <div>기록한 날<b>${days.size}일</b></div>
+        <div>건당 평균<b>${won(c.spent/expenses.length)}</b></div>
+      </div>
+      <p class="muted">지출 기록 기준 · 더치페이로 돌려받은 돈을 뺀 금액</p>
+    </section>
+    <section class="card" id="statsPayments" aria-labelledby="statsPaymentsTitle">
+      <h2 id="statsPaymentsTitle">결제수단별 내역</h2>
+      <div class="stats-payment-bar" aria-hidden="true"><span style="width:${statsRatio(credit.total,c.spent)}%"></span><span style="width:${statsRatio(check.total,c.spent)}%"></span></div>
+      ${ledgerStatsGroup('payment','credit','신용카드',credit,c.spent)}
+      ${ledgerStatsGroup('payment','check','체크·현금',check,c.spent)}
+    </section>
+    <div class="stats-grid">
+      <section class="card" id="statsPlaces" aria-labelledby="statsPlacesTitle"><h2 id="statsPlacesTitle">구매처별 지출</h2>
+        ${ranking('place',places,(_key,group)=>statsPlace(group.records[0])||'구매처 미입력')}
+      </section>
+      <section class="card" id="statsCategories" aria-labelledby="statsCategoriesTitle"><h2 id="statsCategoriesTitle">분류별 지출</h2>
+        ${ranking('category',categories,key=>key||'분류 미입력')}
+      </section>
+    </div>
+    <section class="card" id="statsDays" aria-labelledby="statsDaysTitle"><h2 id="statsDaysTitle">일별 지출</h2>
+      ${[...days].map(([key,group])=>ledgerStatsGroup('day',key,dayLabel(key),group,c.spent)).join('')}
+    </section>
+  </section>`;
+}
 
 function settings(m){
   return `<div class="setg"><div class="card"><h2>이번 기간 시작 잔고</h2>
