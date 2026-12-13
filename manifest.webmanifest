@@ -3,6 +3,7 @@
   "short_name": "내 생활",
   "description": "가계부와 냉장고를 한곳에서 관리하는 생활 플랫폼",
   "start_url": "./",
+  "shortcuts": [{ "name": "캘린더", "url": "./#tasks/calendar" }],
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f1ea",

@@ -683,8 +683,8 @@ test('range membership and rendered calendars include both endpoints, leap days 
   const a=app(),id=addRangeTask(a,'윤년 일정','2024-02-28','2024-03-01');
   for(const date of ['2024-02-28','2024-02-29','2024-03-01'])assert.equal(a.run(`taskOnDate(S.tasks['${id}'],'${date}')`),true);
   assert.equal(a.run(`taskOnDate(S.tasks['${id}'],'2024-03-02')`),false);
-  a.run(`taskMonth='2024-02';taskDay='2024-02-29';openApp('tasks','calendar')`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-02-29, 미완료 1건"'));assert.ok(a.el('view').innerHTML.includes('윤년 일정'));
-  a.run(`taskMonth='2024-03';taskDay='2024-03-01';render()`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-03-01, 미완료 1건"'));
+  a.run(`taskMonth='2024-02';taskDay='2024-02-29';openApp('tasks','calendar')`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-02-29, 전체 1건, 완료 0건"'));assert.ok(a.el('view').innerHTML.includes('윤년 일정'));
+  a.run(`taskMonth='2024-03';taskDay='2024-03-01';render()`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-03-01, 전체 1건, 완료 0건"'));
   const across=addRangeTask(a,'연말 일정','2026-12-31','2027-01-02');assert.ok(a.run(`taskDateLabel(S.tasks['${across}'])`).includes('2027년'));assert.equal(a.run(`taskOnDate(S.tasks['${across}'],'2027-01-01')`),true);
 });
 test('today and home alerts show ranges as ongoing until their inclusive end date and count events once',()=>{
@@ -701,9 +701,9 @@ test('range validation rejects inverted dates, impossible end dates and ends wit
   a.run(`openApp('tasks');openTaskSheet()`);a.el('tkTitle').value='잘못된 기간';a.el('tkDate').value='2026-11-23';a.el('tkEndDate').value='2026-11-22';a.run('saveTask()');assert.equal(a.run('taskItems().length'),0);assert.ok(a.el('tkNotice').textContent.includes('종료일'));
   a.el('tkEndDate').value='2026-11-23';a.run('saveTask()');assert.equal(a.run('taskItems().length'),1);
 });
-test('completion and undo apply to the whole range and remove or restore every calendar day',()=>{
-  const a=app(),id=addRangeTask(a,'기간 일정','2026-11-23','2026-11-25');a.run(`taskMonth='2026-11';toggleTask('${id}')`);assert.ok(!a.run('taskCalendar()').includes('미완료 1건'));
-  a.run(`toggleTask('${id}')`);for(const date of ['2026-11-23','2026-11-24','2026-11-25'])assert.ok(a.run('taskCalendar()').includes(`aria-label="${date}, 미완료 1건"`));
+test('completion and undo apply to the whole range and keep every date visible',()=>{
+  const a=app(),id=addRangeTask(a,'기간 일정','2026-11-23','2026-11-25');a.run(`taskMonth='2026-11';toggleTask('${id}')`);assert.equal(a.run('taskCalendar()').split('✓1건').length-1,3);
+  a.run(`toggleTask('${id}')`);for(const date of ['2026-11-23','2026-11-24','2026-11-25'])assert.ok(a.run('taskCalendar()').includes(`aria-label="${date}, 전체 1건, 완료 0건"`));
 });
 test('end-date-only drafts are protected by Back and preserved if saving fails',()=>{
   const a=app(),id=addRangeTask(a,'기간','2026-11-23','2026-11-24');a.run(`openTaskSheet('${id}')`);a.el('tkEndDate').value='2026-11-25';a.context.confirm=()=>false;a.run('window.history.back()');assert.equal(a.el('taskSheet').classList.contains('show'),true);assert.equal(a.el('tkEndDate').value,'2026-11-25');
@@ -768,7 +768,7 @@ test('app order survives backup import and sync alongside task edits',()=>{
 test('calendar handles leap years, month boundaries and task counts independently of ledger periods',()=>{
   const a=app();addTask(a,'윤일','2024-02-29');a.run(`openApp('tasks','calendar')`);
   assert.equal((a.run('taskCalendar()').match(/aria-label="2024-02-\d{2}/g)||[]).length,29);
-  assert.ok(a.run('taskCalendar()').includes('미완료 1건'));a.run('moveTaskMonth(1)');assert.equal(a.run('taskDay'),'2024-03-01');a.run(`taskMonth='2026-12';moveTaskMonth(1)`);assert.equal(a.run('taskMonth'),'2027-01');
+  assert.ok(a.run('taskCalendar()').includes('전체 1건, 완료 0건'));a.run('moveTaskMonth(1)');assert.equal(a.run('taskDay'),'2024-03-01');a.run(`taskMonth='2026-12';moveTaskMonth(1)`);assert.equal(a.run('taskMonth'),'2027-01');
   const before=a.json('S.tasks');a.run('movePeriod(-1)');assert.deepEqual(a.json('S.tasks'),before);
 });
 test('task drafts are protected on app navigation and native Back and deleted tasks cannot reopen',()=>{

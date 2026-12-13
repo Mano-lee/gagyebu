@@ -19,7 +19,7 @@
 .task-meta{display:block;color:#7d8781;font-size:11px;line-height:1.8;margin-top:3px}
 .task-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;color:#647168;font-size:12px;line-height:1.8;margin-top:7px}
 .task-star{color:#a77f30}.task-late{color:#b45a42}
-.task-done .task-check{background:var(--accent);border-color:var(--accent)}.task-done strong{text-decoration:line-through;color:#7d8781}
+.task-done .task-check{background:var(--accent);border-color:var(--accent)}.task-done strong{color:#396256}
 .task-calendar-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
 .task-calendar{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
 .task-month{display:flex;align-items:center;gap:8px;margin-bottom:22px}
@@ -28,8 +28,10 @@
 .task-week,.task-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .task-week{font-size:11px;color:#899189;text-align:center;margin-bottom:8px}
 .task-day{min-width:0;min-height:62px;border:1px solid transparent;border-radius:10px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
-.task-day small{font-size:10px;color:#716c96}.task-day.is-today>span{font-weight:800;text-decoration:underline;text-underline-offset:4px}
-.task-day.selected{background:#eeedf5;border-color:#a8a2c7}.task-day.selected small{color:#66618a}.task-day:hover{border-color:#c9c4da}
+.task-day small{font-size:12px;line-height:19px}
+.task-day .task-count{background:#584399;color:white;border-radius:12px;font-weight:800;min-width:27px;padding:0 2px;white-space:nowrap}
+.task-day .task-count.all-done{background:#187060}.task-day.is-today>span{font-weight:800;text-decoration:underline;text-underline-offset:4px}
+.task-day.selected{background:#eeedf5;border-color:#584399}.task-day:hover{border-color:#c9c4da}
 .task-calendar-help,.task-footnote{font-size:11px;color:#7d8781;line-height:1.8;margin-top:18px}
 .task-today-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,330px);gap:18px;align-items:start}
 .task-today-primary,.task-outlook{min-width:0}
@@ -42,9 +44,9 @@
 .task-mini-calendar .task-week,.task-mini-calendar .task-days{gap:2px}
 .task-mini-calendar .task-week{margin-bottom:6px}
 .task-mini-calendar .task-day{min-height:34px;font-size:12px;gap:1px;border-radius:8px}
-.task-mini-calendar .task-day small{font-size:9px;line-height:12px}
+.task-mini-calendar .task-day small{font-size:10px;line-height:14px}
 .task-mini-calendar .task-day.has-tasks{background:#f3f1f8;font-weight:600}
-.task-mini-calendar .task-day.selected{background:#e7e3f3;border-color:#a8a2c7}
+.task-mini-calendar .task-day.selected{background:#e7e3f3;border-color:#584399}
 .task-mini-calendar .task-calendar-help{margin-top:8px;font-size:10px;line-height:1.4}
 .task-inline-add{margin-top:0;font-size:13px}
 .task-form .food-form-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
@@ -54,7 +56,7 @@
 .task-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .task-form .task-important{display:flex;align-items:center;gap:8px}.task-important input{width:18px;height:18px;accent-color:var(--accent)}
 #tkNotice{color:#9b492d;font-size:13px;line-height:1.8;margin-top:14px}
-.task-app button:focus-visible,.task-form button:focus-visible{outline:3px solid #a8a2c7;outline-offset:3px}
+.task-app button:focus-visible,.task-form button:focus-visible{outline:3px solid #584399;outline-offset:3px}
 @media(max-width:650px){.task-calendar-layout{grid-template-columns:minmax(0,1fr)}.task-heading h1{font-size:23px}.task-calendar{padding:14px 10px}.task-group{padding:16px}.task-day{min-height:52px}.task-week,.task-days{gap:2px}.task-month h2{font-size:16px}}
 @media(max-width:1150px){.task-today-layout{grid-template-columns:minmax(0,1fr);gap:0}.task-today-primary,.task-outlook{display:contents}.task-today-primary>.task-group:first-child{order:0}.task-mini-calendar{order:1}.task-today-primary>.task-group:last-child{order:2}.task-outlook>.task-group{order:3}}
 @media(max-width:959px){.task-today-mode #taskHeader{padding-top:6px;padding-bottom:10px}.task-today-mode #taskHeader .fridge-side-help,.task-today-mode .task-eyebrow{display:none}.task-today-mode .task-heading{margin-bottom:14px}.task-today-mode .task-search{margin-bottom:16px}.task-today-mode .task-heading .muted{font-size:12px}}

@@ -51,14 +51,15 @@ function taskRow(item){
 function taskGroup(title,items,empty){return `<section class="task-group"><h2>${title}<span>${items.length}</span></h2>${items.length?items.sort(taskSort).map(taskRow).join(''):`<p class="task-empty">${empty}</p>`}</section>`}
 function taskCalendar(compact=false){
   const displayedMonth=compact?(taskOverviewMonth||today().slice(0,7)):taskMonth;
-  const [year,month]=displayedMonth.split('-').map(Number),first=new Date(year,month-1,1),count=new Date(year,month,0).getDate(),items=taskItems().filter(t=>!t.done&&taskMatches(t));
+  const [year,month]=displayedMonth.split('-').map(Number),first=new Date(year,month-1,1),count=new Date(year,month,0).getDate(),items=taskItems().filter(taskMatches);
   let days='<span class="task-blank"></span>'.repeat(first.getDay());
   for(let day=1;day<=count;day++){
-    const date=`${year}-${pad(month)}-${pad(day)}`,n=items.filter(t=>taskOnDate(t,date)).length;
+    const date=`${year}-${pad(month)}-${pad(day)}`,daily=items.filter(t=>taskOnDate(t,date));
+    const n=daily.length,done=daily.filter(t=>t.done).length,mark=!done?'':done===n?'✓':'◐';
     const selected=date===(compact?today():taskDay);
-    days+=`<button class="task-day${date===today()?' is-today':''}${selected?' selected':''}${n?' has-tasks':''}" data-date="${date}" aria-label="${date}${n?`, 미완료 ${n}건`:''}" aria-pressed="${selected}" onclick="${compact?'openTaskCalendarDay':'selectTaskDay'}('${date}')"><span>${day}</span>${n?`<small>${n}건</small>`:'<small aria-hidden="true">&nbsp;</small>'}</button>`;
+    days+=`<button class="task-day${date===today()?' is-today':''}${selected?' selected':''}${n?' has-tasks':''}" data-date="${date}" aria-label="${date}${n?`, 전체 ${n}건, 완료 ${done}건`:''}" aria-pressed="${selected}" onclick="${compact?'openTaskCalendarDay':'selectTaskDay'}('${date}')"><span>${day}</span>${n?`<small class="task-count${done===n?' all-done':''}">${mark}${n}건</small>`:'<small aria-hidden="true">&nbsp;</small>'}</button>`;
   }
-  return `<section class="task-calendar${compact?' task-mini-calendar':''}" aria-label="${compact?'오늘 화면의 작은 캘린더':'월간 일정'}">${compact?'<p class="task-mini-heading">일정 미리보기</p>':''}<div class="task-month"><button onclick="${compact?'moveTaskOverviewMonth':'moveTaskMonth'}(-1)" aria-label="이전 달">‹</button><h2>${year}년 ${month}월</h2><button onclick="${compact?'resetTaskOverviewMonth':'taskGoToday'}()" class="task-today-button">오늘</button><button onclick="${compact?'moveTaskOverviewMonth':'moveTaskMonth'}(1)" aria-label="다음 달">›</button></div><div class="task-week" aria-hidden="true">${[...'일월화수목금토'].map(d=>`<span>${d}</span>`).join('')}</div><div class="task-days">${days}</div><p class="task-calendar-help">${compact?'날짜를 눌러 일정 보기 · 미완료 건수':'날짜를 누르면 아래에 일정이 보여요. 건수는 미완료 기준이에요.'}</p></section>`;
+  return `<section class="task-calendar${compact?' task-mini-calendar':''}" aria-label="${compact?'오늘 화면의 작은 캘린더':'월간 일정'}">${compact?'<p class="task-mini-heading">일정 미리보기</p>':''}<div class="task-month"><button onclick="${compact?'moveTaskOverviewMonth':'moveTaskMonth'}(-1)" aria-label="이전 달">‹</button><h2>${year}년 ${month}월</h2><button onclick="${compact?'resetTaskOverviewMonth':'taskGoToday'}()" class="task-today-button">오늘</button><button onclick="${compact?'moveTaskOverviewMonth':'moveTaskMonth'}(1)" aria-label="다음 달">›</button></div><div class="task-week" aria-hidden="true">${[...'일월화수목금토'].map(d=>`<span>${d}</span>`).join('')}</div><div class="task-days">${days}</div><p class="task-calendar-help">전체 건수 · ◐ 일부 완료 · ✓ 모두 완료</p></section>`;
 }
 function taskPage(){
   if(!taskDay)taskDay=today();if(!taskMonth)taskMonth=taskDay.slice(0,7);

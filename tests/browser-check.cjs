@@ -564,7 +564,7 @@ let browser,socket,profile;
   assert.equal(await evaluate(`document.querySelector('.task-row strong').textContent`),'미리 준비할 약속');
   await evaluate(`window.history.back()`);await waitFor(()=>evaluate(`currentAppRoute.section==='today'`),'back restores today with mini calendar');
   await evaluate(`resetTaskOverviewMonth();document.querySelector('.task-today-primary [data-task-id="${eventId}"] .task-check').click()`);
-  assert.equal(await evaluate(`document.querySelector('.task-mini-calendar .is-today').classList.contains('has-tasks')`),false);
+  assert.equal(await evaluate(`document.querySelector('.task-mini-calendar .is-today').querySelector('small.all-done').textContent`),'✓1건');
   await evaluate(`toggleTask('${eventId}')`);
   for(const [width,height,name] of [[360,800,'small-mobile'],[390,844,'mobile'],[1280,900,'desktop']]){
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<960});
@@ -614,7 +614,7 @@ let browser,socket,profile;
     await evaluate(`closeTaskSheet()`);await waitFor(()=>evaluate('!sheetHistoryBackPending'),'range form closed');
   }
   await evaluate(`toggleTask('${rangeId}');taskMonth='${rangeStart.slice(0,7)}';taskDay='${rangeStart}';openApp('tasks','calendar')`);
-  assert.equal(await evaluate(`document.querySelector('.task-day.selected').classList.contains('has-tasks')`),false);
+  assert.equal(await evaluate(`document.querySelector('.task-day.selected').querySelector('small.all-done').textContent`),'✓1건');
   assert.equal(await evaluate(`document.querySelector('[data-task-id="${rangeId}"]').classList.contains('task-done')`),true);
   await evaluate(`toggleTask('${rangeId}')`);assert.equal(await evaluate(`document.querySelector('.task-day.selected').classList.contains('has-tasks')`),true);
   // Capture the real export Blob, then import it through a synthetic file input.
