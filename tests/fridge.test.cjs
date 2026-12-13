@@ -11,7 +11,7 @@ const fridge=fs.readFileSync(path.join(root,'fridge.js'),'utf8');
 const platform=fs.readFileSync(path.join(root,'platform.js'),'utf8');
 const recipes=fs.readFileSync(path.join(root,'recipes.js'),'utf8');
 const clone=x=>JSON.parse(JSON.stringify(x));
-function app(initial,includeCollection=false){
+function app(initial,includeCollection=false,life=null){
   const elements=new Map(),memory=new Map(),alerts=[];
   const element=id=>{
     if(!elements.has(id)){
@@ -36,10 +36,33 @@ function app(initial,includeCollection=false){
   vm.runInContext(recipes,context,{filename:'recipes.js'});
   vm.runInContext(fridge,context,{filename:'fridge.js'});
   vm.runInContext(platform,context,{filename:'platform.js'});
+  if(life)context.window.Capacitor={Plugins:{Life:life}};
   vm.runInContext(core,context,{filename:'index-inline.js'});
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,checks,alerts,memory,context};
 }
+test('Android widget receives only dated ranges and completion, opens selected day and exports JSON',async()=>{
+  const updates=[];
+  let openDay,backup;
+  const a=app(undefined,false,{
+    addListener(name,fn){assert.equal(name,'openDay');openDay=fn},
+    async updateCalendar({events}){updates.push(JSON.parse(events))},
+    async backup(data){backup=data}
+  });
+  const id=addRangeTask(a,'비공개 약속','2026-12-01','2026-12-03');
+  a.run("S.tasks.note={title:'메모',id:'note'};render()");
+  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',false]]);
+  a.run(`toggleTask('${id}')`);
+  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',true]]);
+  openDay({day:'2026-12-02'});
+  assert.equal(a.run('currentAppRoute.section'),'calendar');
+  assert.equal(a.run('taskDay'),'2026-12-02');
+  assert.ok(a.el('view').innerHTML.includes('비공개 약속'));
+  await a.run('exportData()');
+  assert.deepEqual(JSON.parse(backup.json),a.json('S'));
+  a.run('S.tasks={};render()');
+  assert.deepEqual(updates.at(-1),[]);
+});
 function addPurchase(a,stores=['chilled','pantry']){
   a.run('openSheet()');a.el('fAmt').value='42000';a.el('fMemo').value='마트(우유, 계란 등)';
   a.checks.forEach(c=>c.checked=stores.includes(c.value));a.run('saveTx()');

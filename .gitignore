@@ -14,6 +14,15 @@
 !tasks.js
 !tasks.css
 !AGENTS.md
+!package.json
+!package-lock.json
+!capacitor.config.json
+!prepare-mobile.cjs
+!mobile/
+!mobile/*.java
+!mobile/*.cjs
+!mobile/*.md
+!mobile/sign.ps1
 !app-icon.svg
 !app-icon-192.png
 !app-icon-512.png

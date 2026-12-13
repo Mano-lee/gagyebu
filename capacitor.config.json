@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.manolee.mylife",
+  "appName": "내 생활",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

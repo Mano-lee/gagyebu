@@ -1,0 +1,14 @@
+{
+  "name": "my-life-mobile",
+  "private": true,
+  "scripts": {
+    "android:setup": "node prepare-mobile.cjs && cap add android && node mobile/configure.cjs",
+    "android:sync": "node prepare-mobile.cjs && cap sync android && node mobile/configure.cjs",
+    "android:debug": "npm run android:sync && cd android && gradlew.bat -Pandroid.overridePathCheck=true assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1"
+  }
+}
