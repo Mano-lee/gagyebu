@@ -63,6 +63,33 @@ test('Android widget receives only dated ranges and completion, opens selected d
   a.run('S.tasks={};render()');
   assert.deepEqual(updates.at(-1),[]);
 });
+test('Android Back closes drafts safely, skips sibling tabs and stops at the hub',()=>{
+  const a=app(undefined,false,{addListener(){},async updateCalendar(){}});
+  const back=()=>a.run('handleAndroidBack()');
+  for(const [id,first,last,root] of [
+    ['tasks','done','calendar','today'],['ledger','list','stats','home'],
+    ['fridge','soon','history','active'],['recipes','all','favorites','all']
+  ]){
+    const before=a.run('window.history.length');
+    a.run(`openApp('${id}','${first}');openApp('${id}','${last}')`);
+    assert.equal(a.run('window.history.length'),before);
+    if(id==='tasks'){
+      a.run("openTaskSheet();$('tkTitle').value='draft';confirm=()=>false");
+      back();assert.equal(a.run('currentAppSheet().kind'),'task');
+      a.run('confirm=()=>true');back();
+      assert.equal(a.run('currentAppSheet()'),null);
+      assert.equal(a.run('currentAppRoute.section'),last);
+    }
+    assert.equal(back(),true);
+    assert.deepEqual(a.json('currentAppRoute'),{id,section:root});
+    back();assert.equal(a.run('activeApp'),'platform');
+    assert.equal(back(),false);
+  }
+  a.run('openSharedSettings()');back();
+  assert.equal(a.run('activeApp'),'platform');
+  a.run('togglePlatformEditing()');assert.equal(back(),true);
+  assert.equal(a.run('platformEditing'),false);
+});
 function addPurchase(a,stores=['chilled','pantry']){
   a.run('openSheet()');a.el('fAmt').value='42000';a.el('fMemo').value='마트(우유, 계란 등)';
   a.checks.forEach(c=>c.checked=stores.includes(c.value));a.run('saveTx()');

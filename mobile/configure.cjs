@@ -13,8 +13,10 @@ for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget']) {
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
 edit('android/variables.gradle', 'minSdkVersion = 24', 'minSdkVersion = 26');
-edit('android/app/build.gradle', 'versionCode 1', 'versionCode 2');
-edit('android/app/build.gradle', 'versionName "1.0"', 'versionName "1.0.1"');
+const gradle = 'android/app/build.gradle';
+fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
+  .replace(/versionCode \d+/, 'versionCode 3')
+  .replace(/versionName "[^"]+"/, 'versionName "1.0.2"'));
 edit(main+'AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"');
 edit(main+'AndroidManifest.xml','android:roundIcon="@mipmap/ic_launcher_round"','android:roundIcon="@drawable/life"');
 edit(main+'AndroidManifest.xml','android:icon="@mipmap/ic_launcher"','android:icon="@drawable/life"');

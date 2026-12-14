@@ -14,6 +14,23 @@ function appIcon(app){return `<svg viewBox="0 0 24 24" fill="none" stroke="curre
 function openPlatform(){navigateApp('platform')}
 function openApp(id,section=''){navigateApp(id,section)}
 function openSharedSettings(){navigateApp('settings')}
+// Android Back follows the app hierarchy. Only dialogs use a history step.
+function handleAndroidBack(){
+  if(sheetHistoryBackPending)return true;
+  if(currentAppSheet()){closeAppSheet();return true}
+  const {id,section}=currentAppRoute;
+  if(id==='platform'){
+    if(!platformEditing)return false;
+    togglePlatformEditing();
+  }else if(id==='recipes'&&!['all','favorites'].includes(section)){
+    openApp('recipes',recipeListSection);
+  }else if(section!==normalizeAppRoute(id).section){
+    openApp(id);
+  }else{
+    openPlatform();
+  }
+  return true;
+}
 function platformAppIds(){
   const known=PLATFORM_APPS.map(app=>app.id),saved=Array.isArray(S.appOrder)?S.appOrder:[];
   return [...new Set([...saved.filter(id=>known.includes(id)),...known])];
@@ -41,7 +58,10 @@ function navigateApp(id,section=''){
 function commitAppRoute(route){
   const hash='#'+route.id+(route.section?'/'+route.section:'');
   if(!applyAppRoute(route))return;
-  if(window.location.hash!==hash)window.history.pushState(null,'',hash);
+  if(window.location.hash!==hash){
+    if(lifeAndroid)window.history.replaceState(null,'',hash);
+    else window.history.pushState(null,'',hash);
+  }
 }
 function normalizeAppRoute(id,section=''){
   if(id==='tasks')return {id,section:['today','calendar','inbox','done'].includes(section)?section:'today'};

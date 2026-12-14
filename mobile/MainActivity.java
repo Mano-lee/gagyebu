@@ -10,8 +10,11 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(state);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (bridge.getWebView().canGoBack()) bridge.getWebView().goBack();
-                else moveTaskToBack(true);
+                bridge.getWebView().evaluateJavascript(
+                    "typeof handleAndroidBack === 'function' && handleAndroidBack()",
+                    result -> {
+                        if ("false".equals(result)) moveTaskToBack(true);
+                    });
             }
         });
     }
