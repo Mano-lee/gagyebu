@@ -8,20 +8,21 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget']) {
+for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
 edit('android/variables.gradle', 'minSdkVersion = 24', 'minSdkVersion = 26');
 const gradle = 'android/app/build.gradle';
 fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
-  .replace(/versionCode \d+/, 'versionCode 6')
-  .replace(/versionName "[^"]+"/, 'versionName "1.0.5"'));
+  .replace(/versionCode \d+/, 'versionCode 7')
+  .replace(/versionName "[^"]+"/, 'versionName "1.0.6"'));
 edit(main+'AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"');
 edit(main+'AndroidManifest.xml','android:roundIcon="@mipmap/ic_launcher_round"','android:roundIcon="@drawable/life"');
 edit(main+'AndroidManifest.xml','android:icon="@mipmap/ic_launcher"','android:icon="@drawable/life"');
 edit(main+'res/values/styles.xml','@drawable/splash','@drawable/life');
-edit(main+'AndroidManifest.xml','</application>',`<receiver android:name=".CalendarWidget" android:exported="false" android:label="내 생활 캘린더">
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".CalendarWidget"'))
+  edit(main+'AndroidManifest.xml','</application>',`<receiver android:name=".CalendarWidget" android:exported="false" android:label="내 생활 캘린더">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
                 <action android:name="android.intent.action.DATE_CHANGED"/>
@@ -37,4 +38,13 @@ write('res/xml/calendar_widget_info.xml', `<appwidget-provider xmlns:android="ht
     android:updatePeriodMillis="1800000" android:resizeMode="horizontal|vertical"
     android:previewLayout="@layout/calendar_widget" android:initialLayout="@layout/calendar_widget"
     android:widgetCategory="home_screen"/>`);
+edit(main+'AndroidManifest.xml','</application>',`<service android:name=".WidgetSync" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+    </application>`);
+edit(main+'AndroidManifest.xml','</manifest>',`<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+</manifest>`);
+write('res/values/holidays.xml','<resources><string-array name="holidays">'+
+  Object.entries(require('../holidays.js')).map(([day,name])=>`<item>${day} ${name}</item>`).join('')+
+  '</string-array></resources>');
 require('./widget-layout.cjs')(main, write);

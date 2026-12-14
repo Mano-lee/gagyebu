@@ -61,3 +61,12 @@
 @media(max-width:1150px){.task-today-layout{grid-template-columns:minmax(0,1fr);gap:0}.task-today-primary,.task-outlook{display:contents}.task-today-primary>.task-group:first-child{order:0}.task-mini-calendar{order:1}.task-today-primary>.task-group:last-child{order:2}.task-outlook>.task-group{order:3}}
 @media(max-width:959px){.task-today-mode #taskHeader{padding-top:6px;padding-bottom:10px}.task-today-mode #taskHeader .app-side-help,.task-today-mode .task-eyebrow{display:none}.task-today-mode .task-heading{margin-bottom:14px}.task-today-mode .task-search{margin-bottom:16px}.task-today-mode .task-heading .muted{font-size:12px}}
 @media(min-width:960px){.task-app{padding:10px 12px 40px}.task-form.panel{width:600px}#taskHeader{padding-top:24px;padding-bottom:12px}}
+.task-day.holiday>span,.task-day .holiday-label,.holiday-key,.holiday-name{color:#b13a40;font-weight:700}
+.task-day .holiday-label{width:100%;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-day.holiday{padding-inline:0}
+.holiday-name{padding:11px 15px;background:#ffeded;border-radius:12px;margin:0 0 10px;font-size:14px}
+.dday-row{align-items:center}
+.dday-count{flex:none;min-width:84px;padding:13px 8px;border:0;border-radius:14px;background:#eeeafa;color:#53428e;font:bold 17px Arial,sans-serif;cursor:pointer}
+.dday-count.due{background:#584399;color:white}
+.dday-count.past{color:#386657;background:#e6f2ed}
+@media(max-width:400px){#taskNav button{font-size:12px;white-space:nowrap}}

@@ -295,6 +295,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <nav id="taskNav" aria-label="할 일·일정 메뉴" hidden>
   <button id="tk-today" onclick="openApp('tasks','today')">오늘</button>
   <button id="tk-calendar" onclick="openApp('tasks','calendar')">캘린더</button>
+  <button id="tk-dday" onclick="openApp('tasks','dday')">D-Day</button>
   <button id="tk-inbox" onclick="openApp('tasks','inbox')">메모·할 일</button>
   <button id="tk-done" onclick="openApp('tasks','done')">완료</button>
 </nav>
@@ -386,12 +387,14 @@ nav button.on{color:var(--accent);font-weight:700}
       <label for="tkTime">시작 시간 <span class="muted">선택</span></label><input id="tkTime" type="time" disabled>
       <button class="btn ghost" type="button" onclick="$('tkDate').value='';syncTaskTime()">날짜 없이 메모로 남기기</button>
       <label class="task-important" for="tkImportant"><input id="tkImportant" type="checkbox">중요한 일로 표시</label>
+      <label class="task-important" for="tkDday"><input id="tkDday" type="checkbox">D-Day로 표시 · 시작일 기준</label>
       <label for="tkNotes">메모</label><textarea id="tkNotes" rows="5" maxlength="20000" placeholder="준비할 것, 장소, 잊지 말아야 할 내용을 자유롭게 적어두세요."></textarea>
       <p id="tkNotice" role="status" aria-live="polite"></p>
       <button class="btn" id="tkSave" type="submit">저장</button><button class="btn danger" id="tkDelete" type="button" onclick="deleteTask()" hidden>삭제</button>
     </form>
   </section>
 </div>
+<script src="holidays.js"></script>
 <script src="tasks.js"></script>
 <script src="recipe-collection.js"></script>
 <script src="recipes.js"></script>
@@ -1044,7 +1047,7 @@ const GUIDE_URL='https://github.com/Mano-lee/gagyebu#readme';
 const SYNC_URL='https://script.google.com/macros/s/REMOVED/exec';
 let SY=(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})();
 let syncState='',pushTimer=null,busy=0,seq=0;
-function saveSY(){try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}}
+function saveSY(){try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}updateHomeCalendar()}
 // 마지막으로 시트와 맞춘 기록(SY.ver 시점). 두 기기가 따로 바꿨을 때 무엇이 바뀌었는지 가려내는 기준
 const BKEY='my-gagyebu-base';
 function getBase(){try{return JSON.parse(localStorage.getItem(BKEY))}catch(e){return null}}
@@ -1151,6 +1154,7 @@ function syncCard(){
   <label>웹 앱 URL</label><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></details>
   <button class="btn" onclick="connectSync()">연결하기</button></div>`;
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
+  ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">홈 위젯은 약 30분마다 시트를 확인해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
   <button class="btn ghost" onclick="pull()">지금 동기화</button>
   <button class="btn danger" onclick="disconnect()">연결 해제 (이 기기만)</button></div>`}
 
@@ -1159,9 +1163,14 @@ let lastWidgetData;
 function updateHomeCalendar(){
   if(!lifeAndroid)return;
   const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done,t.title,t.time||'']));
-  if(events===lastWidgetData)return;
-  lastWidgetData=events;
-  lifeAndroid.updateCalendar({events}).catch(()=>{lastWidgetData=undefined});
+  const source=syncOn()&&SY.ver?SY.url:'';
+  const state={events,source,secret:source?SY.key:'',version:String(SY.ver||0),dirty:!!SY.dirty};
+  if(lastWidgetData&&Object.keys(state).every(k=>state[k]===lastWidgetData[k]))return;
+  lastWidgetData=state;
+  lifeAndroid.updateCalendar(state).catch(()=>{
+    lastWidgetData=undefined;
+    if($('widgetSyncInfo'))$('widgetSyncInfo').textContent='위젯 연결에 실패했어요. 앱을 다시 열어 주세요.';
+  });
 }
 restoreAppRoute();
 lifeAndroid?.addListener('openDay',({day})=>{

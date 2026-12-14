@@ -31,6 +31,7 @@ function app(initial,includeCollection=false,life=null){
   };
   const context=vm.createContext({console,Date,crypto:webcrypto,Blob,URL,setTimeout(){},clearTimeout(){},alert:m=>alerts.push(m),confirm:()=>true,navigator:{},localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)},document:{body:element('body'),getElementById:element,addEventListener(){},querySelectorAll:()=>[]},window:{location,history,matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(listener)}}});
   if(includeCollection)vm.runInContext(fs.readFileSync(path.join(root,'recipe-collection.js'),'utf8'),context,{filename:'recipe-collection.js'});
+  vm.runInContext(fs.readFileSync(path.join(root,'holidays.js'),'utf8'),context,{filename:'holidays.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'tasks.js'),'utf8'),context,{filename:'tasks.js'});
   vm.runInContext(recipes,context,{filename:'recipes.js'});
   vm.runInContext(sharedData,context,{filename:'shared-data.js'});
@@ -524,12 +525,53 @@ test('legacy single-day tasks keep their data and new ranges save, reopen and be
   const id=addRangeTask(a,'이틀 일정','2026-11-23','2026-11-24'),b=app(a.json('S'));b.run(`openTaskSheet('${id}')`);assert.equal(b.el('tkDate').value,'2026-11-23');assert.equal(b.el('tkEndDate').value,'2026-11-24');
   b.el('tkDate').value='';b.run('syncTaskTime();saveTask()');assert.equal(b.run(`S.tasks['${id}'].endDate`),'');assert.equal(b.run(`S.tasks['${id}'].date`),'');assert.equal(b.el('tkEndDate').disabled,true);
 });
+test('Korean holidays show names without creating tasks or hiding real appointments',()=>{
+  const a=app();
+  a.run("openTaskCalendarDay('2027-02-09')");
+  assert.match(a.el('view').innerHTML,/설날 대체공휴일/);
+  assert.equal(a.run('taskItems().length'),0);
+  assert.equal(a.run("koreanHolidays['2026-07-17']"),'제헌절');
+  assert.equal(a.run("koreanHolidays['2027-05-03']"),'노동절 대체공휴일');
+  assert.equal(a.run("koreanHolidays['2026-09-28']"),undefined);
+  assert.equal(a.run("koreanHolidays['2028-10-03']"),'개천절 · 추석');
+  addTask(a,'새해 모임','2027-01-01');
+  assert.match(a.run("taskOverviewMonth='2027-01';taskCalendar(true)"),/신정, 전체 1건, 완료 0건/);
+  assert.match(a.run('taskCalendar()'),/신정, 전체 1건, 완료 0건/);
+});
+test('D-Day uses local dates, preserves the marker in backups and edits the same event',()=>{
+  const a=app();
+  a.context.Date=class extends Date{constructor(...args){super(...(args.length?args:['2026-12-31T12:00:00']))}};
+  const id=addTask(a,'새해','2027-01-01');
+  a.run(`openTaskSheet('${id}');$('tkDday').checked=true;saveTask()`);
+  assert.equal(a.run('currentAppRoute.section'),'dday');
+  assert.equal(a.run('taskItems().length'),1);
+  assert.match(a.el('view').innerHTML,/D-1/);
+  a.run("openTaskSheet();$('tkTitle').value='연말';saveTask()");
+  assert.equal(a.run('taskItems().at(-1).dday'),true);
+  assert.match(a.el('view').innerHTML,/class="dday-count due"/);
+  const b=app(a.json('S'));
+  assert.equal(b.run(`S.tasks['${id}'].dday`),true);
+  assert.equal(b.run('ddayLabel(-42)'),'D+42');
+  b.run(`openTaskSheet('${id}');$('tkDate').value='';syncTaskTime();saveTask()`);
+  assert.equal(b.run(`S.tasks['${id}'].dday`),false);
+});
+test('widget receives sync state changes even if calendar is unchanged',()=>{
+  const states=[];
+  const a=app(undefined,false,{addListener(){},async updateCalendar(value){states.push(value)}});
+  a.run("SY={url:'test',key:'test',ver:30};saveSY()");
+  assert.equal(states.at(-1).version,'30');
+  a.run('SY.dirty=true;saveSY()');
+  assert.equal(states.at(-1).dirty,true);
+  a.run('disconnect()');
+  assert.equal(states.at(-1).source,'');
+  assert.equal(states.at(-1).secret,'');
+});
 test('range membership and rendered calendars include both endpoints, leap days and year boundaries',()=>{
   const a=app(),id=addRangeTask(a,'윤년 일정','2024-02-28','2024-03-01');
   for(const date of ['2024-02-28','2024-02-29','2024-03-01'])assert.equal(a.run(`taskOnDate(S.tasks['${id}'],'${date}')`),true);
   assert.equal(a.run(`taskOnDate(S.tasks['${id}'],'2024-03-02')`),false);
   a.run(`taskMonth='2024-02';taskDay='2024-02-29';openApp('tasks','calendar')`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-02-29, 전체 1건, 완료 0건"'));assert.ok(a.el('view').innerHTML.includes('윤년 일정'));
-  a.run(`taskMonth='2024-03';taskDay='2024-03-01';render()`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-03-01, 전체 1건, 완료 0건"'));
+  a.run(`taskMonth='2024-03';taskDay='2024-03-01';render()`);assert.ok(a.run('taskCalendar()').includes('aria-label="2024-03-01, 삼일절, 전체 1건, 완료 0건"'));
   const across=addRangeTask(a,'연말 일정','2026-12-31','2027-01-02');assert.ok(a.run(`taskDateLabel(S.tasks['${across}'])`).includes('2027년'));assert.equal(a.run(`taskOnDate(S.tasks['${across}'],'2027-01-01')`),true);
 });
 test('today and home alerts show ranges as ongoing until their inclusive end date and count events once',()=>{

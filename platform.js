@@ -63,7 +63,7 @@ function commitAppRoute(route){
   }
 }
 function normalizeAppRoute(id,section=''){
-  if(id==='tasks')return {id,section:['today','calendar','inbox','done'].includes(section)?section:'today'};
+  if(id==='tasks')return {id,section:['today','calendar','dday','inbox','done'].includes(section)?section:'today'};
   if(id==='ledger')return {id,section:['home','list','stats','set'].includes(section)?section:'home'};
   if(id==='recipes')return {id,section:section==='favorites'||/^[a-zA-Z0-9_-]+$/.test(section)&&Object.hasOwn(S.recipes||{},section)?section:'all'};
   return {id:id==='settings'?'settings':'platform',section:''};
@@ -169,7 +169,7 @@ function updatePlatformShell(){
   $('ledgerNav').hidden=!ledger;
   $('recipeNav').hidden=!recipes;
   $('taskNav').hidden=!tasks;
-  ['today','calendar','inbox','done'].forEach(id=>{
+  ['today','calendar','dday','inbox','done'].forEach(id=>{
     const selected=tasks&&currentAppRoute.section===id;
     $('tk-'+id).classList.toggle('on',selected);
     $('tk-'+id).setAttribute('aria-current',selected?'page':'false');

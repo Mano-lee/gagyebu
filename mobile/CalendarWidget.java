@@ -12,6 +12,8 @@ import android.view.View;
 import org.json.*;
 
 public class CalendarWidget extends AppWidgetProvider {
+    @Override public void onEnabled(Context context) { WidgetSync.schedule(context); }
+    @Override public void onDisabled(Context context) { WidgetSync.cancel(context); }
     private static void color(RemoteViews view, Context context, int id, int resource) {
         if (Build.VERSION.SDK_INT >= 31) view.setColor(id, "setTextColor", resource);
         else view.setTextColor(id, context.getColor(resource));
@@ -102,6 +104,10 @@ public class CalendarWidget extends AppWidgetProvider {
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        WidgetSync.schedule(context);
+        java.util.Map<String,String> holidays = new java.util.HashMap<>();
+        for (String entry : context.getResources().getStringArray(R.array.holidays))
+            holidays.put(entry.substring(0,10),entry.substring(11));
         LocalDate today = LocalDate.now(), first = today.withDayOfMonth(1);
         int offset = first.getDayOfWeek().getValue() % 7;
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
@@ -137,11 +143,11 @@ public class CalendarWidget extends AppWidgetProvider {
             boolean current = date.equals(today);
             view.setTextViewText(id, String.valueOf(date.getDayOfMonth()));
             color(view, context, id, current ? R.color.widget_on_accent :
-                i%7 == 0 ? R.color.widget_sunday : R.color.widget_ink);
+                i%7 == 0 || holidays.containsKey(key) ? R.color.widget_sunday : R.color.widget_ink);
             view.setInt(id,"setBackgroundResource", current ? R.drawable.widget_today : 0);
             view.setTextViewCompoundDrawables(id,0,0,0,current || total == 0 ? 0 :
                 done == total ? R.drawable.widget_done : R.drawable.widget_dot);
-            view.setContentDescription(id, key+", 전체 "+total+"건, 완료 "+done+"건");
+            view.setContentDescription(id, key+" "+holidays.getOrDefault(key,"")+", 전체 "+total+"건, 완료 "+done+"건");
             view.setOnClickPendingIntent(id, open(context, date));
         }
         manager.updateAppWidget(ids, view);

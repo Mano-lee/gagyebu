@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const assets = [
   'index.html', 'platform.js', 'platform.css', 'shared-data.js',
-  'tasks.js', 'tasks.css', 'recipes.js', 'recipes.css', 'recipe-collection.js',
+  'holidays.js','tasks.js', 'tasks.css', 'recipes.js', 'recipes.css', 'recipe-collection.js',
   'app-icon.svg', 'app-icon-192.png', 'app-icon-512.png', 'apple-touch-icon.png',
   'favicon-32.png', 'manifest.webmanifest'
 ];

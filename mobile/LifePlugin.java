@@ -22,9 +22,12 @@ public class LifePlugin extends Plugin {
     @PluginMethod public void updateCalendar(PluginCall call) {
         String data = call.getString("events");
         if (data == null) { call.reject("Missing events"); return; }
-        getContext().getSharedPreferences("widget", 0).edit().putString("events", data).apply();
-        CalendarWidget.refresh(getContext());
-        call.resolve();
+        try {
+            WidgetSync.local(getContext(), data, call.getString("source",""), call.getString("secret",""),
+                Long.parseLong(call.getString("version","0")), call.getBoolean("dirty",false));
+            CalendarWidget.refresh(getContext());
+            call.resolve();
+        } catch (Exception e) { call.reject("Widget update failed"); }
     }
 
     @PluginMethod public void backup(PluginCall call) {

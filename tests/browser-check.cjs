@@ -12,7 +12,7 @@ const browserPath=process.env.BROWSER_PATH||[
   '/usr/bin/google-chrome','/usr/bin/chromium'
 ].find(p=>fs.existsSync(p));
 if(!browserPath)throw new Error('Set BROWSER_PATH to an installed Chromium browser.');
-const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
+const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
@@ -477,6 +477,15 @@ let browser,socket,profile;
   assert.equal(await evaluate(`document.querySelector('.task-day.selected').querySelector('small.all-done').textContent`),'✓1건');
   assert.equal(await evaluate(`document.querySelector('[data-task-id="${rangeId}"]').classList.contains('task-done')`),true);
   await evaluate(`toggleTask('${rangeId}')`);assert.equal(await evaluate(`document.querySelector('.task-day.selected').classList.contains('has-tasks')`),true);
+  console.log('Checking D-Day navigation, calendar holidays and shared backup.');
+  await evaluate(`$('tk-dday').click();$('addRecord').click();$('tkTitle').value='새해 첫날';$('tkDate').value='2027-01-01';$('tkSave').click()`);
+  await waitFor(()=>evaluate("!sheetHistoryBackPending && document.querySelector('.dday-count')!==null"),'D-Day saved');
+  const countdownId=await evaluate("document.querySelector('.dday-row').dataset.taskId");
+  await evaluate("document.querySelector('.dday-count').click()");
+  assert.equal(await evaluate("document.querySelector('.holiday-name').textContent"),'신정');
+  assert.equal(await evaluate("document.querySelector('.task-day.selected .task-count').textContent"),'1건');
+  await evaluate(`document.querySelector('.task-day[data-date="2027-01-02"]').click()`);
+  assert.equal(await evaluate("document.querySelector('.holiday-name')"),null);
   // Capture the real export Blob, then import it through a synthetic file input.
   await evaluate(`openSharedSettings();window.__recipeBackup=null;window.__originalCreateURL=URL.createObjectURL;window.__originalAnchorClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};URL.createObjectURL=blob=>{window.__recipeBackup=blob;return __originalCreateURL(blob)};try{exportData()}finally{URL.createObjectURL=__originalCreateURL;HTMLAnchorElement.prototype.click=__originalAnchorClick}`);
   assert.equal(await evaluate(`__recipeBackup.text().then(text=>JSON.parse(text).recipes['${recipeId}'].images.length)`),1);
@@ -485,6 +494,7 @@ let browser,socket,profile;
   assert.equal(await evaluate(`__recipeBackup.text().then(text=>JSON.parse(text).tasks['${rangeId}'].endDate)`),rangeEnd);
   await evaluate(`(async()=>{const transfer=new DataTransfer();transfer.items.add(new File([await __recipeBackup.text()],'synthetic-backup.json',{type:'application/json'}));S.recipes={};S.tasks={};$('imp').files=transfer.files;importData($('imp'))})()`);
   await waitFor(()=>evaluate(`recipeItems().length===1 && activeApp==='platform'`),'recipe backup import');
+  assert.equal(await evaluate(`S.tasks['${countdownId}'].dday`),true);
   assert.equal(await evaluate(`S.recipes['${recipeId}'].notes`),'다음엔 김치를 조금 더');
   assert.equal(await evaluate(`S.recipes['${recipeId}'].category`),'한식');
   assert.equal(await evaluate(`S.tasks['${eventId}'].time`),'14:30');
