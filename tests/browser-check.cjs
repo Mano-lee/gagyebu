@@ -182,6 +182,8 @@ let browser,socket,profile;
   assert.equal(await evaluate(`$('ledgerHeader').classList.contains('ledger-stats-header')`),false);
   await evaluate(`S.p=__cardBudgetState.p;S.cur=__cardBudgetState.cur;S.day=__cardBudgetState.day;S.cardDay=__cardBudgetState.cardDay;START_DAY=__cardBudgetState.startDay;window.Date=__cardBudgetState.Date;delete window.__cardBudgetState;save();render()`);
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  // Let the breakpoint change finish re-rendering before opening the review list.
+  await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
   console.log('Checking purchase fields and the review list for older records.');
   await evaluate(`window.__beforePurchaseReview=S.p;
     S.p=prepareLedgerData({...S,p:{[S.cur]:{start:null,fixed:[],tx:[
