@@ -1048,7 +1048,7 @@ function resetAll(){if(confirm('가계부·레시피·할 일·일정의 현재 
 const SKEY='my-gagyebu-sync';
 const GUIDE_URL='https://github.com/Mano-lee/gagyebu#readme';
 let SY=(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})();
-let syncState='',pushTimer=null,busy=0,seq=0;
+let driveProblem='',syncState='',pushTimer=null,busy=0,seq=0;
 function saveSY(){try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}updateHomeCalendar()}
 // 마지막으로 시트와 맞춘 기록(SY.ver 시점). 두 기기가 따로 바꿨을 때 무엇이 바뀌었는지 가려내는 기준
 const BKEY='my-gagyebu-base';
@@ -1060,10 +1060,10 @@ function hash(str){let a=0xdeadbeef,b=0x41c6ce57;
   a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
   return(4294967296*(2097151&b)+(a>>>0)).toString(36)}
 function syncOn(){return !!(SY.drive||SY.url&&SY.key)}
-function setSync(st){syncState=st;
+function setSync(st,error){syncState=st;driveProblem=st==='err'&&SY.drive&&error?.message?.startsWith('Drive ')?error.message:'';
   $('syncSt').textContent=!syncOn()||!st?'':st==='ing'?'☁ 동기화 중…':st==='err'?'☁ 연결 안 됨 · 이 기기에 저장해 둠':'☁ 동기화됨 '+(SY.at||'');
   if($('syncInfo'))$('syncInfo').textContent=syncInfo()}
-function syncInfo(){if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
+function syncInfo(){if(syncState==='ing')return queuedDriveSync===SY?'현재 작업 후 다시 동기화해요.':'동기화 중…';if(SY.drive&&syncState==='err'&&driveProblem)return driveProblem;if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
   :'연결됨 · 마지막 동기화 '+(SY.at||'-')}
 function stamp(){const d=new Date();SY.at=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;saveSY();setSync('ok')}
 // 보내는 중에 앱을 닫아도 끝까지 전송되도록 keepalive 사용 (브라우저 제한 64KB 이하일 때만)
@@ -1085,8 +1085,8 @@ async function push(force,now){
   SY.sent=[...(SY.sent||[]).slice(-4),hash(sent)];saveSY();
   try{const j=await api({base:SY.ver||0,data:S,force:!!force});
     if(j.conflict)c=j;else{SY.ver=j.ver;SY.sent=[];setBase(sent);if(n===seq)SY.dirty=false;stamp()}}
-  catch(e){setSync('err')}
-  busy--;saveSY();
+  catch(e){setSync('err',e)}
+  busy--;saveSY();finishDriveSync();
   if(c)resolve(c);
   else if(SY.dirty&&n!==seq)push()}
 
@@ -1124,21 +1124,21 @@ function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pic
   return out}
 
 async function pull(){
-  if(!syncOn()||busy||connectingDrive&&!SY.drive)return;
+  if(!syncOn()||busy||connectingDrive)return;
   if(SY.dirty)return push();
   busy++;setSync('ing');let j=null;
   const session=SY;
   try{
     if(lifeAndroid?.pendingSync){
-      const cached=await lifeAndroid.pendingSync({version:String(SY.ver||0),source:SY.url}).catch(()=>null);
+      const cached=await nativeDriveResult(lifeAndroid.pendingSync({version:String(SY.ver||0),source:SY.url}),5000).catch(()=>null);
       if(cached?.json&&SY===session&&!SY.dirty&&!currentAppSheet()){
         const saved=JSON.parse(cached.json);
         if(saved.ver>SY.ver&&saved.data?.p)adopt(saved);
       }
     }
     if(SY===session&&!SY.dirty)j=await api();
-  }catch(e){setSync('err')}
-  busy--;
+  }catch(e){setSync('err',e)}
+  busy--;finishDriveSync();
   if(!j||SY!==session)return;
   if(currentAppSheet()){
     setSync('');
@@ -1173,7 +1173,7 @@ function syncCard(){
   <button class="btn" onclick="connectSync()">연결하기</button></div>`;
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
   ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">앱을 닫아도 약 30분마다 새 기록을 받아 위젯에 표시해요. 앱을 열면 저장된 기록을 적용해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
-  <button class="btn ghost" onclick="pull()">지금 동기화</button>
+  <button class="btn ghost" onclick="requestDriveSync()">지금 동기화</button>
   <button class="btn danger" onclick="disconnect()">연결 해제 (이 기기만)</button></div>`}
 
 const lifeAndroid=window.Capacitor?.Plugins?.Life;
@@ -1208,7 +1208,7 @@ if(lifeAndroid&&typeof setInterval==='function')setInterval(()=>{
 if(recipeCollectionPending){recipeCollectionPending=false;save()}
 if(syncOn()){setSync('');pull()}
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();pull();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();requestDriveSync();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
 window.addEventListener('online',pull);
 if(!lifeAndroid&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

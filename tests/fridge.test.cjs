@@ -43,6 +43,47 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,alerts,memory,context};
 }
+test('Android re-login while a silent token is stuck retries once and adopts web deletion',async()=>{
+  let expire,authorizations=0,reads=0;
+  const a=app(undefined,false,{addListener(){},async updateCalendar(){},
+    driveToken({interactive}){
+      authorizations++;
+      return interactive?Promise.resolve({token:'renewed'}):new Promise(()=>{});
+    }});
+  a.context.AbortSignal=AbortSignal;
+  a.context.setTimeout=(fn,ms)=>{if(ms===15000)expire=fn};
+  const remote=a.json('S');
+  a.context.fetch=async(url,options)=>{
+    reads++;
+    assert.equal(options.headers.Authorization,'Bearer renewed');
+    assert.equal(options.method,undefined);
+    return {ok:true,headers:{get:()=>null},json:async()=>({ver:2,data:remote})};
+  };
+  a.run("SY={drive:'test',url:'drive:test',ver:1};S.tasks.x={id:'x',title:'test',date:'2027-01-01'}");
+  const first=a.run('pull()');
+  assert.equal(a.run('busy'),1);
+  await a.run('connectDrive()');
+  a.run('requestDriveSync();requestDriveSync()');
+  expire();
+  await first;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(a.alerts,[]);
+  assert.equal(a.run('busy'),0);
+  assert.equal(a.run('S.tasks.x'),undefined);
+  assert.equal(a.run('SY.ver'),2);
+  assert.equal(authorizations,2);
+  assert.equal(reads,1);
+});
+test('Drive failure displays status without returning raw details and keeps edits',async()=>{
+  const a=driveFixture();
+  a.run("SY={drive:'file',ver:1,dirty:true};driveSession={token:'fake',until:Date.now()+60000}");
+  a.context.fetch=async()=>({ok:false,status:403,json:async()=>({error:{message:'private',details:[{reason:'SERVICE_DISABLED'}]}})});
+  await a.run('push()');
+  assert.equal(a.run('busy'),0);
+  assert.equal(a.run('SY.dirty'),true);
+  assert.match(a.run('syncInfo()'),/403.*Drive API/);
+  assert.doesNotMatch(a.run('syncInfo()'),/private/);
+});
 function driveFixture(){
   const a=app();
   const calls=[];

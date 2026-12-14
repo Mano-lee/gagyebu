@@ -39,7 +39,12 @@ public class MainActivity extends BridgeActivity {
 
     void authorizeDrive(PluginCall call) {
         Identity.getAuthorizationClient(this).authorize(driveRequest())
-            .addOnSuccessListener(this, result -> {
+            // A background sync can outlive onStop. Always settle the Capacitor call.
+            .addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || isDestroyed() || isFinishing()) {
+                    call.reject("Google 인증을 완료하지 못했어요."); return;
+                }
+                AuthorizationResult result = task.getResult();
                 if (!result.hasResolution()) { finishAuthorization(call,result); return; }
                 if (!call.getBoolean("interactive",false) || pendingAuthorization != null) {
                     call.reject("Google 로그인 필요"); return;
@@ -50,7 +55,7 @@ public class MainActivity extends BridgeActivity {
                     pendingAuthorization = null;
                     call.reject("Google 로그인 화면을 열지 못했어요.");
                 }
-            }).addOnFailureListener(this, error -> call.reject("Google 인증 설정을 확인해 주세요."));
+            });
     }
 
     @Override public void onCreate(Bundle state) {

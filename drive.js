@@ -15,8 +15,37 @@ function loadGoogleLogin(){
   });
   return googleLoader;
 }
+let queuedDriveSync=null;
+function requestDriveSync(){
+  if(!SY.drive)return pull();
+  if(busy||connectingDrive){
+    queuedDriveSync=SY;
+    setSync('ing');
+    return;
+  }
+  return pull();
+}
+function finishDriveSync(){
+  if(busy||connectingDrive||!queuedDriveSync)return;
+  const session=queuedDriveSync;
+  queuedDriveSync=null;
+  if(session===SY)Promise.resolve().then(()=>{if(session===SY)requestDriveSync()});
+}
+async function nativeDriveResult(promise,ms){
+  let timer;
+  try{
+    return await Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Google 응답 시간이 초과됐어요. 다시 시도해 주세요.')),ms);
+    })]);
+  }finally{clearTimeout(timer)}
+}
 async function authorizeDrive(interactive){
-  if(lifeAndroid)return (await lifeAndroid.driveToken({interactive})).token;
+  if(lifeAndroid){
+    if(!interactive&&driveSession?.until>Date.now())return driveSession.token;
+    const {token}=await nativeDriveResult(lifeAndroid.driveToken({interactive}),interactive?120000:15000);
+    if(!token)throw Error('Google에 다시 로그인해 주세요.');
+    return token;
+  }
   if(!interactive){
     if(driveSession?.until>Date.now())return driveSession.token;
     throw Error('Google에 다시 로그인해 주세요.');
@@ -33,11 +62,28 @@ async function authorizeDrive(interactive){
   driveSession={token:result.access_token,until:Date.now()+(Number(result.expires_in)-60)*1000};
   return driveSession.token;
 }
+async function driveError(response,stage){
+  let error;
+  try{error=(await response.json()).error}catch{}
+  const reasons=[...(error?.details||[]),...(error?.errors||[])].map(item=>item.reason);
+  const has=(...codes)=>codes.some(code=>reasons.includes(code));
+  let hint='잠시 후 다시 연결해 주세요.';
+  if(has('SERVICE_DISABLED','accessNotConfigured'))hint='Google Cloud 프로젝트에서 Google Drive API를 사용 설정해야 해요.';
+  else if(has('storageQuotaExceeded'))hint='Google Drive 저장공간이 부족해요.';
+  else if(response.status===429||has('rateLimitExceeded','userRateLimitExceeded','quotaExceeded'))hint='Google 요청 한도에 도달했어요. 잠시 후 다시 시도해 주세요.';
+  else if(response.status===401)hint='인증이 만료됐어요. 같은 Google 계정으로 다시 로그인해 주세요.';
+  else if(has('ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions'))hint='로그인 화면에서 앱 전용 Drive 데이터 접근을 허용해 주세요.';
+  else if(response.status===403)hint='접근이 거부됐어요. 계정의 Drive 권한과 앱 사용 제한을 확인해 주세요.';
+  else if(response.status===404)hint='연결한 파일을 찾지 못했어요. 처음 사용한 Google 계정인지 확인해 주세요.';
+  else if(response.status===400)hint='Google이 요청 형식을 거부했어요. 오류 번호를 알려 주세요.';
+  return Error('Drive '+stage+' 실패 ('+response.status+') · '+hint);
+}
 async function driveFetch(token,url,options={}){
   const response=await fetch(url,{...options,cache:'no-store',credentials:'omit',redirect:'error',
     signal:AbortSignal.timeout(45000),headers:{...options.headers,Authorization:'Bearer '+token}});
   if(response.status===401)driveSession=null;
-  if(!response.ok&&!(options.method==='PATCH'&&response.status===412))throw Error('Drive 연결에 실패했어요. 로그인과 저장공간을 확인해 주세요.');
+  if(!response.ok&&!(options.method==='PATCH'&&response.status===412))throw await driveError(response,
+    options.method==='PATCH'?'변경 저장':options.method==='POST'?'첫 저장':url.includes('spaces=')?'파일 조회':'기록 읽기');
   return response;
 }
 async function driveFind(token){
@@ -88,7 +134,8 @@ async function driveApi(session,request){
   return {ok:true,ver};
 }
 async function connectDrive(){
-  if(connectingDrive||busy)return alert('동기화가 끝나면 다시 시도해 주세요.');
+  if(connectingDrive)return alert('Google 연결을 확인하고 있어요.');
+  if(busy&&!SY.drive)return alert('동기화가 끝나면 다시 시도해 주세요.');
   const previous=SY;
   if(!previous.drive&&previous.dirty)return alert('먼저 시트에 변경 사항을 동기화해 주세요.');
   connectingDrive=true;
@@ -97,8 +144,11 @@ async function connectDrive(){
   try{
     const token=await authorizeDrive(true);
     if(previous.drive){
-      await driveRead(token,previous.drive);
-      if(previous===SY){connectingDrive=false;await pull()}
+      if(previous===SY){
+        // Use this authorization for the actual sync, without requesting another token.
+        if(lifeAndroid)driveSession={token,until:Date.now()+90000};
+        queuedDriveSync=previous;
+      }
       return;
     }
     if(previous.url){
@@ -130,6 +180,7 @@ async function connectDrive(){
   }finally{
     connectingDrive=false;
     if(!SY.drive)driveSession=null;
+    finishDriveSync();
   }
 }
 function driveCard(){

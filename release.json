@@ -1,1 +1,1 @@
-{"version": "1.0.10", "code": 11, "notes": "Google Drive 동기화와 기존 구글 시트 기록 이전을 지원해요.", "sha256": "cac9a6f2d3783459ac2f6a9b3a90955be3c8db4308f25e7aeaefcd573a6247ff"}
+{"version": "1.0.11", "code": 12, "notes": "앱을 다시 열 때 동기화가 멈추는 문제와 Google 다시 로그인을 개선했어요.", "sha256": "efc890df561b0af712db24ac74ba8b01521ce2a51d46aeae6880b10f95c83faf"}
