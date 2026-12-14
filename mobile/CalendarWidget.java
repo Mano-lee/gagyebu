@@ -3,7 +3,7 @@ package io.github.manolee.mylife;
 import android.app.PendingIntent;
 import android.appwidget.*;
 import android.content.*;
-import android.graphics.Color;
+import android.os.Build;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -12,6 +12,14 @@ import android.view.View;
 import org.json.*;
 
 public class CalendarWidget extends AppWidgetProvider {
+    private static void color(RemoteViews view, Context context, int id, int resource) {
+        if (Build.VERSION.SDK_INT >= 31) view.setColor(id, "setTextColor", resource);
+        else view.setTextColor(id, context.getColor(resource));
+    }
+
+    private static int cell(Context context, String name, int index) {
+        return context.getResources().getIdentifier(name+index, "id", context.getPackageName());
+    }
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, CalendarWidget.class));
@@ -53,7 +61,8 @@ public class CalendarWidget extends AppWidgetProvider {
             week.subList(rows.length, week.size()).clear();
         }
         week.sort(byDate);
-        view.setTextViewText(R.id.agenda, "이번 주 일정" + (extra > 0 ? "  +"+extra : ""));
+        view.setTextViewText(R.id.extra, "+"+extra);
+        view.setViewVisibility(R.id.extra, extra > 0 ? View.VISIBLE : View.GONE);
         view.setOnClickPendingIntent(R.id.agenda, open(context, today));
         for (int i=0; i<rows.length; i++) {
             int id = rows[i];
@@ -61,7 +70,7 @@ public class CalendarWidget extends AppWidgetProvider {
             view.setViewVisibility(id, i < week.size() || empty ? View.VISIBLE : View.INVISIBLE);
             if (i >= week.size() && !empty) continue;
             LocalDate day = today;
-            String label = "일정이 없어요";
+            String label = "일정이 없어요", when = "", time = "";
             boolean done = false;
             if (!empty) {
                 JSONArray e = week.get(i);
@@ -70,14 +79,24 @@ public class CalendarWidget extends AppWidgetProvider {
                 catch (java.time.DateTimeException invalid) { view.setViewVisibility(id, View.INVISIBLE); continue; }
                 day = from.isBefore(start) ? start : from;
                 done = e.optBoolean(2);
-                String time = e.optString(4);
-                String when = from.isBefore(start) ? "계속" : day.equals(today) ? "오늘" :
+                time = from.isBefore(start) ? "진행 중" : e.optString(4);
+                if (time.isEmpty()) time = "종일";
+                when = from.isBefore(start) ? "계속" : day.equals(today) ? "오늘" :
                     String.valueOf("일월화수목금토".charAt(day.getDayOfWeek().getValue()%7));
-                label = (done ? "✓ " : "") + when + (time.isEmpty() || from.isBefore(start) ? "" : " "+time)
-                    + "  " + e.optString(3,"일정");
+                label = (done ? "✓ " : "") + e.optString(3,"일정");
             }
-            view.setTextColor(id, Color.parseColor(empty || done ? "#61756D" : day.equals(today) ? "#14634F" : "#292D38"));
-            view.setTextViewText(id, label);
+            int weekday = cell(context,"weekday",i), number = cell(context,"number",i);
+            int title = cell(context,"title",i);
+            int tone = day.equals(today) ? R.color.widget_accent : R.color.widget_muted;
+            color(view, context, weekday, tone);
+            color(view, context, number, tone);
+            color(view, context, title, done || empty ? R.color.widget_muted : R.color.widget_ink);
+            view.setTextViewText(weekday, when);
+            view.setTextViewText(number, empty ? "" : String.valueOf(day.getDayOfMonth()));
+            view.setTextViewText(title, label);
+            view.setTextViewText(cell(context,"time",i),time);
+            view.setViewVisibility(cell(context,"bar",i),empty ? View.GONE : View.VISIBLE);
+            view.setContentDescription(id,empty ? label : day+" "+time+" "+label);
             view.setOnClickPendingIntent(id, open(context,day));
         }
     }
@@ -89,7 +108,11 @@ public class CalendarWidget extends AppWidgetProvider {
         int slots = offset + first.lengthOfMonth();
         view.setViewVisibility(R.id.week4, slots > 28 ? android.view.View.VISIBLE : android.view.View.GONE);
         view.setViewVisibility(R.id.week5, slots > 35 ? android.view.View.VISIBLE : android.view.View.GONE);
-        view.setTextViewText(R.id.heading, today.getYear()+"년 "+today.getMonthValue()+"월");
+        view.setTextViewText(R.id.month, today.getMonthValue()+"월");
+        view.setTextViewText(R.id.year, String.valueOf(today.getYear()));
+        int currentWeek = (offset+today.getDayOfMonth()-1)/7;
+        for(int w=0;w<6;w++) view.setInt(cell(context,"week",w),"setBackgroundResource",
+            w == currentWeek ? R.drawable.widget_pill : 0);
         view.setOnClickPendingIntent(R.id.heading, open(context, today));
         JSONArray events;
         try {
@@ -98,7 +121,7 @@ public class CalendarWidget extends AppWidgetProvider {
         showWeek(view, context, today, events);
         for (int i = 0; i < 42; i++) {
             LocalDate date = first.plusDays(i-offset);
-            int id = context.getResources().getIdentifier("day"+i, "id", context.getPackageName());
+            int id = cell(context,"day",i);
             boolean visible = date.getMonth() == today.getMonth();
             view.setViewVisibility(id, visible ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
             if (!visible) continue;
@@ -112,12 +135,12 @@ public class CalendarWidget extends AppWidgetProvider {
                 if (event.optBoolean(2)) done++;
             }
             boolean current = date.equals(today);
-            int color = current ? Color.WHITE : Color.parseColor(total == 0 ? (i%7 == 0 ? "#AA4545" : "#37443F")
-                : done == total ? "#187060" : "#584399");
             view.setTextViewText(id, String.valueOf(date.getDayOfMonth()));
-            view.setTextColor(id, color);
-            view.setInt(id,"setBackgroundColor", current ? Color.parseColor("#1F6F5C") :
-                total == 0 ? Color.TRANSPARENT : Color.parseColor(done == total ? "#DAF2E7" : "#EEE8FF"));
+            color(view, context, id, current ? R.color.widget_on_accent :
+                i%7 == 0 ? R.color.widget_sunday : R.color.widget_ink);
+            view.setInt(id,"setBackgroundResource", current ? R.drawable.widget_today : 0);
+            view.setTextViewCompoundDrawables(id,0,0,0,current || total == 0 ? 0 :
+                done == total ? R.drawable.widget_done : R.drawable.widget_dot);
             view.setContentDescription(id, key+", 전체 "+total+"건, 완료 "+done+"건");
             view.setOnClickPendingIntent(id, open(context, date));
         }
