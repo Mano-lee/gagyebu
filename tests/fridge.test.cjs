@@ -42,6 +42,20 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,alerts,memory,context};
 }
+test('fresh installs have no default sheet and reject missing or malformed endpoints',async()=>{
+  assert.doesNotMatch(core,/script[.]google[.]com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
+  const a=app();
+  let calls=0;
+  a.context.fetch=async()=>{calls++;throw Error('unexpected')};
+  a.el('cKey').value='test';
+  for(const url of ['', 'https://script.google.com/macros/s/test/exec?redirect=1']){
+    a.el('cUrl').value=url;
+    await a.run('connectSync()');
+    assert.equal(a.run('syncOn()'),false);
+  }
+  assert.equal(calls,0);
+});
+
 test('release notices only appear for newer APK versions and use text content',async()=>{
   const life={addListener(){},async updateCalendar(){}};
   const a=app(undefined,false,life);

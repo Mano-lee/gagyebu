@@ -1046,9 +1046,6 @@ function resetAll(){if(confirm('가계부·레시피·할 일·일정의 현재 
 // ---- 구글 시트 동기화 ----
 const SKEY='my-gagyebu-sync';
 const GUIDE_URL='https://github.com/Mano-lee/gagyebu#readme';
-// 기본으로 연결할 시트 (비밀번호 없이는 읽기·쓰기가 안 되므로 URL은 공개돼도 괜찮음)
-// 다른 사람은 설정 탭의 '내 구글 시트 따로 쓰기'에서 자기 시트 URL을 넣음
-const SYNC_URL='https://script.google.com/macros/s/REMOVED/exec';
 let SY=(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})();
 let syncState='',pushTimer=null,busy=0,seq=0;
 function saveSY(){try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}updateHomeCalendar()}
@@ -1151,8 +1148,8 @@ async function pull(){
   if(j.ver!==SY.ver)adopt(j);else{if(!getBase())setBase(JSON.stringify(j.data));stamp()}}
 
 async function connectSync(){
-  const url=$('cUrl').value.trim()||SYNC_URL,key=$('cKey').value.trim();
-  if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(url))return alert('웹 앱 URL을 확인해 주세요 (https://script.google.com/… 로 시작하고 /exec 로 끝나요)');
+  const url=$('cUrl').value.trim(),key=$('cKey').value.trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))return alert('웹 앱 URL을 확인해 주세요 (https://script.google.com/… 로 시작하고 /exec 로 끝나요)');
   if(!key)return alert('비밀번호를 입력해 주세요');
   SY={url,key};setSync('ing');let j;
   try{j=await api()}catch(e){SY={};setSync('');
@@ -1167,11 +1164,9 @@ function disconnect(){if(!confirm('이 기기에서 구글 시트 연결을 끊�
 
 function syncCard(){
   const h='<div class="card"><h2>폰·컴퓨터 같이 쓰기 (구글 시트)</h2>';
-  if(!syncOn())return h+`<p class="muted" style="margin-bottom:10px">구글 시트를 연결하면 폰과 컴퓨터의 기록이 자동으로 맞춰져요. 기기마다 한 번씩 연결해 주세요.</p>
-  <label>비밀번호</label><input id="cKey" type="password" placeholder="Apps Script에 적은 SECRET 값">
-  <details style="margin:4px 0 8px"><summary class="muted" style="cursor:pointer">내 구글 시트 따로 쓰기</summary>
-  <p class="muted" style="margin:8px 0">처음 쓰는 분은 <a href="${GUIDE_URL}" target="_blank">설정 방법</a>대로 내 시트를 만든 뒤, 웹 앱 URL을 여기에 넣어 주세요.</p>
-  <label>웹 앱 URL</label><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></details>
+  if(!syncOn())return h+`<p class="muted" style="margin-bottom:10px">연결 전에는 이 기기에만 저장돼요. 폰과 컴퓨터에서 함께 쓰려면 <a href="${GUIDE_URL}" target="_blank" rel="noopener noreferrer">설정 방법</a>에 따라 본인의 구글 시트를 연결해 주세요.</p>
+  <label for="cUrl">웹 앱 URL</label><input type="url" id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+  <label for="cKey">비밀번호</label><input id="cKey" type="password" placeholder="Apps Script에 적은 SECRET 값">
   <button class="btn" onclick="connectSync()">연결하기</button></div>`;
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
   ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">앱을 닫아도 약 30분마다 새 기록을 받아 위젯에 표시해요. 앱을 열면 저장된 기록을 적용해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
