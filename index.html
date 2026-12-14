@@ -242,7 +242,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <link rel="stylesheet" href="tasks.css">
 </head>
 <body class="platform-mode">
-<div id="releaseNotice" role="status" hidden><span id="releaseText"></span><button onclick="$('releaseNotice').hidden=true">닫기</button></div>
+<div id="releaseNotice" role="status" hidden><span id="releaseText"></span><div><button id="installRelease" hidden onclick="installReleaseNow()">지금 업데이트</button><button onclick="$('releaseNotice').hidden=true">나중에</button></div></div>
 <header id="platformHeader" class="platform-top">
   <button class="platform-wordmark" onclick="openPlatform()" aria-label="내 생활 플랫폼 홈"><img class="platform-logo" src="app-icon.svg" width="33" height="33" alt="">내 생활</button>
   <button id="sharedSettingsButton" class="platform-settings" onclick="openSharedSettings()">설정·백업</button>
@@ -1194,6 +1194,7 @@ function updateHomeCalendar(){
   });
 }
 restoreAppRoute();
+lifeAndroid?.addListener?.('updateDownload',()=>updateProgress('APK를 내려받아 서명을 확인하고 있어요.'));
 checkRelease();
 lifeAndroid?.addListener('openDay',({day})=>{
   if(/^\d{4}-\d{2}-\d{2}$/.test(day)){taskQuery='';openTaskCalendarDay(day)}

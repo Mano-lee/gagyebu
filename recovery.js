@@ -111,9 +111,26 @@ async function restoreSnapshot(id){
   }catch{alert('백업을 읽거나 현재 기록을 보관하지 못해 복원을 중단했어요.')}
 }
 
+let pendingRelease=null,installing=false;
+function updateProgress(message){
+  updateMessage=message;
+  if($('updateStatus'))$('updateStatus').textContent=message;
+  $('releaseText').textContent=message;
+}
+async function installReleaseNow(){
+  if(!pendingRelease||installing||checkingRelease)return;
+  installing=true;
+  $('installRelease').disabled=true;
+  updateProgress('설정이 열리면 내 생활의 앱 설치를 허용하고 돌아와 주세요.');
+  try{
+    await lifeAndroid.installUpdate(pendingRelease);
+    updateProgress('안드로이드 설치 화면에서 업데이트를 눌러 주세요. 취소했다면 다시 시도할 수 있어요.');
+  }catch(error){updateProgress(error.message||'업데이트를 다시 시도해 주세요.')}
+  finally{installing=false;$('installRelease').disabled=false}
+}
 let updateMessage='새 버전을 자동으로 확인해요.',lastCheck=0,checkingRelease=false;
 async function checkRelease(manual=false){
-  if(!lifeAndroid?.appVersion||checkingRelease||(!manual&&Date.now()-lastCheck<6*3600000))return;
+  if(installing||!lifeAndroid?.appVersion||checkingRelease||(!manual&&Date.now()-lastCheck<6*3600000))return;
   checkingRelease=true;
   const status=text=>{updateMessage=text;if($('updateStatus'))$('updateStatus').textContent=text};
   status('버전을 확인하고 있어요.');
@@ -125,9 +142,14 @@ async function checkRelease(manual=false){
     const release=await response.json();
     if(!Number.isSafeInteger(release.code)||!/^\d+\.\d+\.\d+$/.test(release.version))throw Error('version');
     lastCheck=Date.now();
+    pendingRelease=null;
+    if($('releaseNotice'))$('releaseNotice').hidden=true;
     if(release.code>installed.code){
       const message='새 버전 '+release.version+'이 나왔어요. '+String(release.notes||'').slice(0,150);
-      status(message+' 기존 앱 위에 새 APK를 설치하세요.');
+      const {code,version,sha256}=release;
+      if(lifeAndroid.installUpdate&&/^[a-f0-9]{64}$/.test(sha256))pendingRelease={code,version,sha256};
+      $('installRelease').hidden=!pendingRelease;
+      status(message);
       const banner=$('releaseNotice');
       if(banner){$('releaseText').textContent=message;banner.hidden=false}
     }else status('현재 '+installed.version+' · 최신 버전입니다.');

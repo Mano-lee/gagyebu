@@ -57,6 +57,20 @@ test('release notices only appear for newer APK versions and use text content',a
   assert.equal(a.el('releaseNotice').hidden,false);
   assert.match(a.el('releaseText').textContent,/1\.0\.8/);
   assert.equal(a.el('releaseText').innerHTML,'');
+  assert.equal(a.el('installRelease').hidden,true);
+  let requests=0;
+  life.installUpdate=async data=>{
+    requests++;
+    assert.equal(data.code,9);
+    assert.equal(data.sha256,'a'.repeat(64));
+  };
+  a.context.fetch=async()=>({ok:true,json:async()=>({code:9,version:'1.0.8',sha256:'a'.repeat(64)})});
+  await a.run('checkRelease(true)');
+  assert.equal(a.el('installRelease').hidden,false);
+  assert.equal(requests,0);
+  await a.run('Promise.all([installReleaseNow(),installReleaseNow()])');
+  assert.equal(requests,1);
+  assert.match(a.el('releaseText').textContent,/설치 화면/);
 });
 test('foreground accepts newer offline inbox, keeps drafts and ignores stale responses',async()=>{
   let cached,reads=0;

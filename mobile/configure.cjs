@@ -8,7 +8,7 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget', 'LedgerWidget', 'WidgetSync']) {
+for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'LedgerWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
@@ -17,6 +17,8 @@ const gradle = 'android/app/build.gradle',release=require('../release.json');
 fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
   .replace(/versionCode \d+/, 'versionCode '+release.code)
   .replace(/versionName "[^"]+"/, 'versionName "'+release.version+'"'));
+edit(main+'AndroidManifest.xml','<application',`<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application`);
 edit(main+'AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"');
 edit(main+'AndroidManifest.xml','android:roundIcon="@mipmap/ic_launcher_round"','android:roundIcon="@drawable/life"');
 edit(main+'AndroidManifest.xml','android:icon="@mipmap/ic_launcher"','android:icon="@drawable/life"');
