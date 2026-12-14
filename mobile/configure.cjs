@@ -15,8 +15,8 @@ fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
 edit('android/variables.gradle', 'minSdkVersion = 24', 'minSdkVersion = 26');
 const gradle = 'android/app/build.gradle';
 fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
-  .replace(/versionCode \d+/, 'versionCode 5')
-  .replace(/versionName "[^"]+"/, 'versionName "1.0.4"'));
+  .replace(/versionCode \d+/, 'versionCode 6')
+  .replace(/versionName "[^"]+"/, 'versionName "1.0.5"'));
 edit(main+'AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"');
 edit(main+'AndroidManifest.xml','android:roundIcon="@mipmap/ic_launcher_round"','android:roundIcon="@drawable/life"');
 edit(main+'AndroidManifest.xml','android:icon="@mipmap/ic_launcher"','android:icon="@drawable/life"');

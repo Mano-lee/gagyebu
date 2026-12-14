@@ -4,8 +4,7 @@
 !index.html
 !manifest.webmanifest
 !sw.js
-!fridge.js
-!fridge.css
+!shared-data.js
 !platform.js
 !platform.css
 !recipes.js

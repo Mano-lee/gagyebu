@@ -26,7 +26,7 @@ function taskDateLabel(item,short=false){
 }
 // 날짜 범위와 시작 시간은 함께 병합해 서로 다른 기기의 이동이 뒤섞이지 않게 한다.
 function mergeTaskRecords(base={},local={},remote={}){
-  const merged=mergeFoodRecords(base,local,remote),fields=['date','endDate','time'];
+  const merged=mergeRecords(base,local,remote),fields=['date','endDate','time'];
   const schedule=item=>JSON.stringify(fields.map(key=>item?.[key]||''));
   for(const [id,item] of Object.entries(merged)){
     if(!base[id]||!local[id]||!remote[id])continue;
@@ -40,7 +40,7 @@ function taskMatches(item){const q=taskQuery.trim().toLocaleLowerCase();return !
 function taskPlatformAlerts(){
   const pending=taskItems().filter(t=>!t.done&&t.date),items=pending.filter(t=>t.date<=today()),late=items.filter(taskIsPast).length,current=items.length-late,alerts=[];
   if(items.length)alerts.push({id:'platformTaskAlert',section:'today',text:[late?`기한 지난 일 ${late}건`:'',current?`오늘 할 일·일정 ${current}건`:''].filter(Boolean).join(' · ')});
-  const upcoming=pending.filter(t=>{const days=foodDays(t.date);return days!==null&&days>=1&&days<=3}).sort(taskSort);
+  const upcoming=pending.filter(t=>{const days=daysFromToday(t.date);return days!==null&&days>=1&&days<=3}).sort(taskSort);
   if(upcoming.length){const first=upcoming[0];alerts.push({id:'platformUpcomingTaskAlert',section:'today',text:`3일 이내 예정 일정 ${upcoming.length}건\n${taskDateLabel(first,true)} ${first.title.slice(0,60)}`})}
   return alerts;
 }
@@ -68,7 +68,7 @@ function taskPage(){
   if(section==='calendar')content=`<div class="task-calendar-layout">${taskCalendar()}<div>${taskGroup(esc(dayLabel(taskDay)),items.filter(t=>taskOnDate(t,taskDay)),'이날은 등록한 일정이 없어요.')}<button class="btn ghost task-inline-add" onclick="openTaskSheet(null,'${taskDay}')">+ 이날 일정 추가</button></div></div>`;
   else if(section==='inbox')content=taskGroup('날짜 없이 기억해 둘 일',pending.filter(t=>!t.date),'생각나는 일을 메모해 두세요. 필요할 때 날짜를 정해 일정으로 옮길 수 있어요.');
   else if(section==='done')content=taskGroup('차근차근 해낸 일',items.filter(t=>t.done),'완료한 일이 여기에 모여요. 체크를 다시 누르면 할 일로 돌아가요.');
-  else content=`<div class="task-today-layout"><div class="task-today-primary">${taskGroup('오늘의 일정·할 일',pending.filter(t=>taskOnDate(t,today())),'오늘 일정이 비어 있어요. 할 일을 추가해 보세요.')}${taskGroup('기한이 지난 일',pending.filter(taskIsPast),'밀린 일이 없어요.')}</div><aside class="task-outlook" aria-label="다가오는 일정">${taskCalendar(true)}${taskGroup('다가오는 7일',pending.filter(t=>t.date>today()&&foodDays(t.date)<=7),'일주일 안에 예정된 일이 없어요.')}</aside></div>`;
+  else content=`<div class="task-today-layout"><div class="task-today-primary">${taskGroup('오늘의 일정·할 일',pending.filter(t=>taskOnDate(t,today())),'오늘 일정이 비어 있어요. 할 일을 추가해 보세요.')}${taskGroup('기한이 지난 일',pending.filter(taskIsPast),'밀린 일이 없어요.')}</div><aside class="task-outlook" aria-label="다가오는 일정">${taskCalendar(true)}${taskGroup('다가오는 7일',pending.filter(t=>t.date>today()&&daysFromToday(t.date)<=7),'일주일 안에 예정된 일이 없어요.')}</aside></div>`;
   return `<section class="task-app"><div class="task-heading"><div><p class="task-eyebrow">하루를 가볍게, 하나씩</p><h1>${labels[section]||labels.today}</h1><p class="muted">${section==='inbox'?'날짜를 정하지 않은 일과 메모를 모아두세요.':section==='calendar'?'약속부터 작은 할 일까지, 날짜별로 살펴보세요.':section==='done'?'해낸 일도 기록으로 남겨요.':esc(dayLabel(today()))+' · 잊기 전에 여기에 적어두세요.'}</p></div><button class="btn" onclick="openTaskSheet()">+ 추가</button></div><label class="task-search" for="taskSearch">할 일·메모 검색<input id="taskSearch" type="search" placeholder="제목이나 메모로 찾아보기" value="${esc(taskQuery)}" oninput="searchTasks(this.value)"></label>${taskQuery?'<p class="task-search-notice">현재 화면에서 검색한 결과예요.</p>':''}${content}<p class="task-footnote">오늘·기한 지난 일은 플랫폼 홈에도 표시돼요. 앱을 닫아 두었을 때의 푸시 알림은 지원하지 않아요.</p></section>`;
 }
 function searchTasks(value){const input=$('taskSearch'),pos=input.selectionStart;taskQuery=value;render();$('taskSearch').focus();if(pos!==null)$('taskSearch').setSelectionRange(pos,pos)}

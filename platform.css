@@ -1,5 +1,6 @@
 /* 플랫폼의 진입 화면. 개별 앱은 기존 레이아웃과 자체 메뉴를 유지한다. */
 [hidden]{display:none!important}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 body{font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif}
 .platform-mode{padding:0;min-height:100vh}
 .platform-mode main{max-width:1080px;margin:0 auto;padding:36px 28px 64px}
@@ -21,7 +22,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Noto Sans K
 .app-name{display:block;max-width:100%;font-size:13px;font-weight:600;line-height:1.5;text-align:center;overflow-wrap:anywhere}
 .app-icon{display:flex;align-items:center;justify-content:center;flex:none;width:64px;height:64px;border:1px solid #d5e3da;border-radius:19px;color:var(--accent);background:#e4eee8}
 .app-icon svg{width:30px;height:30px}
-.app-fridge .app-icon{background:#e7eff5;color:#497387;border-color:#d5e2ea}
 .app-launch:hover .app-icon{border-color:var(--accent)}
 .platform-alerts{margin-bottom:30px}
 .platform-alerts h1{font-size:13px;font-weight:650;margin-bottom:10px;color:var(--sub)}
@@ -30,7 +30,6 @@ body{font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Noto Sans K
 .platform-alert+.platform-alert{margin-top:8px}
 .platform-alert:hover{border-color:#c8b58e}
 .alert-app-icon{display:flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:10px;background:#e4eee8;color:var(--accent)}
-.alert-app-icon.app-fridge{background:#e7eff5;color:#497387}
 .alert-app-icon svg{width:21px;height:21px}
 .platform-alert-copy{flex:1;min-width:0;line-height:1.6}
 .platform-alert-app{display:block;font-size:11px;color:var(--sub)}
@@ -39,14 +38,14 @@ body{font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Noto Sans K
 .platform-backbar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px 0;background:var(--accent);color:#fff}
 .platform-backbar button{border:1px solid #ffffff40;background:#ffffff0d;color:#fff;font:inherit;font-size:12px;border-radius:8px;padding:8px 10px;cursor:pointer}
 .platform-backbar>span{font-size:13px;font-weight:600;opacity:.9}
-.fridge-side-title{font-size:23px;margin:10px 0 8px}
-.fridge-side-help{font-size:12px;line-height:1.8;opacity:.8}
+.app-side-title{font-size:23px;margin:10px 0 8px}
+.app-side-help{font-size:12px;line-height:1.8;opacity:.8}
 .app-sync{margin:0;padding:0 18px 8px;background:var(--accent);color:#fff;text-align:left}
 .platform-settings-intro h1{font-size:26px;margin:0 0 8px}
 .platform-settings-intro p{font-size:13px;color:var(--sub);line-height:1.7;margin-bottom:24px}
 .platform-mode .setg{max-width:none}
-#foodTasks{scroll-margin-top:16px}
 @media(max-width:649px){
+  .platform-apps{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
   .platform-top{padding:18px 20px}
   .platform-mode main{padding:26px 20px 40px}
 }
@@ -54,6 +53,5 @@ body{font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Noto Sans K
   .platform-backbar{padding:18px 24px 0}
   .platform-backbar>span{display:none}
   .app-sync{padding-right:24px;padding-left:24px}
-  #fridgeHeader{padding-top:24px;padding-bottom:12px}
   .platform-mode main{padding-top:46px}
 }

@@ -1,6 +1,6 @@
 // 플랫폼과 모든 앱의 파일을 함께 저장해 오프라인에서도 사용할 수 있게 한다.
-const CACHE = 'gagyebu-platform-v35';
-const ASSETS = ['./', './fridge.js', './fridge.css', './platform.js', './platform.css', './recipes.js', './recipes.css', './recipe-collection.js', './tasks.js', './tasks.css', './manifest.webmanifest', './app-icon.svg', './app-icon-192.png', './app-icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
+const CACHE = 'gagyebu-platform-v36';
+const ASSETS = ['./', './shared-data.js', './platform.js', './platform.css', './recipes.js', './recipes.css', './recipe-collection.js', './tasks.js', './tasks.css', './manifest.webmanifest', './app-icon.svg', './app-icon-192.png', './app-icon-512.png', './apple-touch-icon.png', './favicon-32.png'];
 const assetURLs = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener('install', event => {

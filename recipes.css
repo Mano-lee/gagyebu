@@ -61,7 +61,7 @@
 .recipe-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.9}
 .recipe-original summary{cursor:pointer;font-size:14px;font-weight:600}.recipe-original .recipe-text{margin-top:16px}
 .recipe-date{font-size:11px;color:#647168;margin-top:24px}
-.recipe-form .food-form-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:12px}
+.recipe-form .app-form-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:12px}
 .recipe-close{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;font:inherit;font-size:12px;cursor:pointer}
 .recipe-form label{display:block;font-size:13px;margin:18px 0 6px;color:#44594c}
 .recipe-form input,.recipe-form textarea{width:100%;font:inherit;font-size:14px;padding:12px;border:1px solid #d9dfd9;border-radius:10px;background:#fff;line-height:1.6;min-width:0}
