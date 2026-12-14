@@ -13,6 +13,8 @@ for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', '
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
 edit('android/variables.gradle', 'minSdkVersion = 24', 'minSdkVersion = 26');
+edit('android/app/build.gradle','dependencies {',`dependencies {
+    implementation "com.google.android.gms:play-services-auth:22.0.0"`);
 const gradle = 'android/app/build.gradle',release=require('../release.json');
 fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
   .replace(/versionCode \d+/, 'versionCode '+release.code)
@@ -40,7 +42,8 @@ write('res/xml/calendar_widget_info.xml', `<appwidget-provider xmlns:android="ht
     android:updatePeriodMillis="1800000" android:resizeMode="horizontal|vertical"
     android:previewLayout="@layout/calendar_widget" android:initialLayout="@layout/calendar_widget"
     android:widgetCategory="home_screen"/>`);
-edit(main+'AndroidManifest.xml','</application>',`<service android:name=".WidgetSync" android:exported="true"
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".WidgetSync"'))
+  edit(main+'AndroidManifest.xml','</application>',`<service android:name=".WidgetSync" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
     </application>`);
 edit(main+'AndroidManifest.xml','</manifest>',`<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>

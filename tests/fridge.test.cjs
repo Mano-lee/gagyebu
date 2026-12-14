@@ -35,6 +35,7 @@ function app(initial,includeCollection=false,life=null){
   vm.runInContext(fs.readFileSync(path.join(root,'tasks.js'),'utf8'),context,{filename:'tasks.js'});
   vm.runInContext(recipes,context,{filename:'recipes.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'recovery.js'),'utf8'),context,{filename:'recovery.js'});
+  vm.runInContext(fs.readFileSync(path.join(root,'drive.js'),'utf8'),context,{filename:'drive.js'});
   vm.runInContext(sharedData,context,{filename:'shared-data.js'});
   vm.runInContext(platform,context,{filename:'platform.js'});
   if(life)context.window.Capacitor={Plugins:{Life:life}};
@@ -42,6 +43,69 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,alerts,memory,context};
 }
+function driveFixture(){
+  const a=app();
+  const calls=[];
+  a.context.AbortSignal=AbortSignal;
+  a.context.window.google={accounts:{oauth2:{initTokenClient:opts=>({
+    requestAccessToken(){opts.callback({access_token:'fake-bearer',expires_in:3600,scope:opts.scope})}
+  })}}};
+  a.context.fetch=async(url,options)=>{
+    calls.push({url,options});
+    const body=await a.reply(url,options);
+    return {ok:true,headers:{get:()=>'"revision"'},json:async()=>body};
+  };
+  a.calls=calls;
+  return a;
+}
+test('Drive migration reads the sheet, writes only to appDataFolder and never saves bearer tokens',async()=>{
+  const a=driveFixture();
+  a.run("SY={url:'https://example.invalid/sheet',key:'sheet-password',ver:4}");
+  a.reply=url=>url.startsWith('https://example.invalid')?{ver:4}:url.includes('spaces=')?{files:[]}:{id:'my_file'};
+  await a.run('connectDrive()');
+  assert.deepEqual(a.alerts,[]);
+  assert.equal(a.run('SY.drive'),'my_file');
+  const post=a.calls.at(-1);
+  assert.equal(post.options.method,'POST');
+  assert.match(post.options.body,/"parents":\["appDataFolder"\]/);
+  assert.doesNotMatch(post.options.body,/sheet-password|fake-bearer/);
+  assert.equal(post.options.headers.Authorization,'Bearer fake-bearer');
+  assert.doesNotMatch([...a.memory.values()].join(''),/fake-bearer|sheet-password/);
+  a.run('driveSession=null;SY.dirty=true');
+  await a.run('push()');
+  assert.equal(a.run('SY.dirty'),true);
+  assert.equal(a.run('syncState'),'err');
+});
+test('Drive existing records require consent, then conflict checks precede uploads',async()=>{
+  const a=driveFixture();
+  const data=a.json('S');
+  a.reply=url=>url.includes('spaces=')?{files:[{id:'file1'}]}:{ver:5,data};
+  a.context.confirm=()=>false;
+  await a.run('connectDrive()');
+  assert.equal(a.run('syncOn()'),false);
+  a.context.confirm=()=>true;
+  await a.run('connectDrive()');
+  assert.deepEqual(a.alerts,[]);
+  assert.equal(a.run('SY.ver'),5);
+  assert.equal((await a.run('api({base:4,data:S})')).conflict,true);
+  assert.ok(a.calls.every(c=>!c.options.method));
+  await a.run('api({base:5,data:S})');
+  const patch=a.calls.at(-1).options;
+  assert.equal(patch.method,'PATCH');
+  assert.equal(patch.headers['If-Match'],'"revision"');
+  assert.ok(JSON.parse(patch.body).ver>5);
+});
+test('Drive login failures and ambiguous files preserve the original connection',async()=>{
+  const a=driveFixture();
+  a.run("SY={url:'https://example.invalid/sheet',key:'old',ver:5}");
+  for(const reply of [()=>{throw Error('offline')},url=>url.includes('spaces=')?{files:[{},{}]}:{ver:5}]){
+    a.reply=reply;
+    await a.run('connectDrive()');
+    assert.equal(a.run('SY.key'),'old');
+    assert.equal(a.run('driveSession'),null);
+  }
+  assert.equal(a.alerts.length,2);
+});
 test('fresh installs have no default sheet and reject missing or malformed endpoints',async()=>{
   assert.doesNotMatch(core,/script[.]google[.]com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
   const a=app();

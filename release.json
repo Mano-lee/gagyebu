@@ -1,1 +1,1 @@
-{"version": "1.0.9", "code": 10, "notes": "개인 동기화 주소를 앱에서 제거했어요. 기존 기기의 연결은 유지돼요.", "sha256": "3eed41fa91328d5f85a8bb7136f2794699a7058f0b1299e24316493b0c584156"}
+{"version": "1.0.10", "code": 11, "notes": "Google Drive 동기화와 기존 구글 시트 기록 이전을 지원해요.", "sha256": "cac9a6f2d3783459ac2f6a9b3a90955be3c8db4308f25e7aeaefcd573a6247ff"}

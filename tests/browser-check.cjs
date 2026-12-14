@@ -12,7 +12,7 @@ const browserPath=process.env.BROWSER_PATH||[
   '/usr/bin/google-chrome','/usr/bin/chromium'
 ].find(p=>fs.existsSync(p));
 if(!browserPath)throw new Error('Set BROWSER_PATH to an installed Chromium browser.');
-const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','recovery.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
+const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','drive.js','recovery.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';

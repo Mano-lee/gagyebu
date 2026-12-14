@@ -397,6 +397,7 @@ nav button.on{color:var(--accent);font-weight:700}
 </div>
 <script src="holidays.js"></script>
 <script src="recovery.js"></script>
+<script src="drive.js"></script>
 <script src="tasks.js"></script>
 <script src="recipe-collection.js"></script>
 <script src="recipes.js"></script>
@@ -800,7 +801,7 @@ function sharedSettings(){
   ${recoveryCard()}
   <div class="card"><h2>가계부·레시피·할 일·일정 백업</h2>
   <p class="muted" style="margin-bottom:6px">지출과 수입, 레시피와 사진, 할 일·일정·메모를 함께 저장하고 불러와요.</p>
-  <p class="muted" style="margin-bottom:6px">${syncOn()?'구글 시트에도 저장되고 있어요. 그래도 가끔 백업 파일을 받아두면 더 안전해요.'
+  <p class="muted" style="margin-bottom:6px">${syncOn()?'연결한 계정에도 저장돼요. 그래도 가끔 백업 파일을 받아두면 더 안전해요.'
     :'기록은 이 기기의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업해 두세요.'}</p>
   <button class="btn ghost" onclick="exportData()">백업 파일 저장</button>
   <button class="btn ghost" onclick="$('imp').click()">백업 불러오기</button>
@@ -1041,7 +1042,7 @@ function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReade
       const previous=S,previousDay=START_DAY;S=d;START_DAY=dayOf(S);S.cur=periodOf(today());
       if(!save()){S=previous;START_DAY=previousDay;return}openPlatform()}}
     catch(e){alert('올바른 백업 파일이 아니에요')}};r.readAsText(f);inp.value=''}
-function resetAll(){if(confirm('가계부·레시피·할 일·일정의 현재 기록을 지울까요? 이 기기의 자동 백업은 남아요.'+(syncOn()?'\n연결된 구글 시트의 기록도 지워져요.':''))){const previous=S;S=markRecipeCollection(prepareSharedData({cur:periodOf(today()),day:START_DAY,p:{}}));if(!save()){S=previous;return}openPlatform()}}
+function resetAll(){if(confirm('가계부·레시피·할 일·일정의 현재 기록을 지울까요? 이 기기의 자동 백업은 남아요.'+(syncOn()?'\n연결된 클라우드의 기록도 지워져요.':''))){const previous=S;S=markRecipeCollection(prepareSharedData({cur:periodOf(today()),day:START_DAY,p:{}}));if(!save()){S=previous;return}openPlatform()}}
 
 // ---- 구글 시트 동기화 ----
 const SKEY='my-gagyebu-sync';
@@ -1058,15 +1059,15 @@ function hash(str){let a=0xdeadbeef,b=0x41c6ce57;
   for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
   a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
   return(4294967296*(2097151&b)+(a>>>0)).toString(36)}
-function syncOn(){return !!(SY.url&&SY.key)}
+function syncOn(){return !!(SY.drive||SY.url&&SY.key)}
 function setSync(st){syncState=st;
   $('syncSt').textContent=!syncOn()||!st?'':st==='ing'?'☁ 동기화 중…':st==='err'?'☁ 연결 안 됨 · 이 기기에 저장해 둠':'☁ 동기화됨 '+(SY.at||'');
   if($('syncInfo'))$('syncInfo').textContent=syncInfo()}
-function syncInfo(){return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
+function syncInfo(){if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
   :'연결됨 · 마지막 동기화 '+(SY.at||'-')}
 function stamp(){const d=new Date();SY.at=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;saveSY();setSync('ok')}
 // 보내는 중에 앱을 닫아도 끝까지 전송되도록 keepalive 사용 (브라우저 제한 64KB 이하일 때만)
-async function api(body){const str=body&&JSON.stringify({key:SY.key,clientSchema:6,...body});
+async function api(body){if(SY.drive)return driveApi(SY,body);const str=body&&JSON.stringify({key:SY.key,clientSchema:6,...body});
   const r=body?await fetch(SY.url,{method:'POST',body:str,keepalive:new Blob([str]).size<60000})
     :await fetch(SY.url+'?key='+encodeURIComponent(SY.key)+'&clientSchema=6');
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
@@ -1078,6 +1079,7 @@ function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.dat
 // now: 앱을 닫는 순간처럼 기다릴 수 없을 때는 보내는 중이어도 바로 한 번 더 보냄
 async function push(force,now){
   if(!syncOn())return;
+  if(busy&&SY.drive)return;
   if(busy&&!now){clearTimeout(pushTimer);pushTimer=setTimeout(()=>push(force),800);return}
   busy++;setSync('ing');const n=seq,sent=JSON.stringify(S);let c=null;
   SY.sent=[...(SY.sent||[]).slice(-4),hash(sent)];saveSY();
@@ -1099,7 +1101,7 @@ function resolve(c){const rs=JSON.stringify(c.data),B=getBase();
     S=m;SY.ver=c.ver;SY.sent=[];setBase(rs);
     render();if(JSON.stringify(S)===rs){SY.dirty=false;saveSY();stamp()}else{SY.dirty=true;saveSY();push()}return}
   // 3) 합칠 기준이 없으면(업데이트 직후 첫 충돌, 예산 기간 시작일 변경 등) 직접 고름
-  if(confirm('다른 기기에서 바뀐 내용이 있어요.\n\n[확인] 다른 기기 내용 불러오기 (이 기기에서 방금 바꾼 내용은 사라져요)\n[취소] 이 기기 내용으로 시트 덮어쓰기'))adopt(c);else push(true)}
+  if(confirm('다른 기기에서 바뀐 내용이 있어요.\n\n[확인] 다른 기기 내용 불러오기 (이 기기에서 방금 바꾼 내용은 사라져요)\n[취소] '+(SY.drive?'동기화 중단':'이 기기 내용으로 시트 덮어쓰기')))adopt(c);else if(!SY.drive)push(true);else setSync('err')}
 
 // B(마지막으로 맞춘 기록) 기준으로 L(이 기기)과 R(시트)에서 바뀐 것을 합침.
 // 기록은 id별로, 나머지 설정은 항목별로: 한쪽만 바꿨으면 바꾼 쪽, 둘 다 바꿨으면 이 기기 쪽
@@ -1122,7 +1124,7 @@ function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pic
   return out}
 
 async function pull(){
-  if(!syncOn()||busy)return;
+  if(!syncOn()||busy||connectingDrive&&!SY.drive)return;
   if(SY.dirty)return push();
   busy++;setSync('ing');let j=null;
   const session=SY;
@@ -1148,6 +1150,7 @@ async function pull(){
   if(j.ver!==SY.ver)adopt(j);else{if(!getBase())setBase(JSON.stringify(j.data));stamp()}}
 
 async function connectSync(){
+  if(connectingDrive||syncOn())return;
   const url=$('cUrl').value.trim(),key=$('cKey').value.trim();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))return alert('웹 앱 URL을 확인해 주세요 (https://script.google.com/… 로 시작하고 /exec 로 끝나요)');
   if(!key)return alert('비밀번호를 입력해 주세요');
@@ -1159,11 +1162,11 @@ async function connectSync(){
   if(j.data&&(!hasLocal||confirm('시트에 이미 기록이 있어요.\n\n[확인] 시트 기록 불러오기\n[취소] 이 기기 기록으로 시트 덮어쓰기')))adopt(j);
   else{SY.ver=j.ver;SY.dirty=true;seq++;saveSY();await push(true)}
   render()}
-function disconnect(){if(!confirm('이 기기에서 구글 시트 연결을 끊을까요?\n기록은 이 기기와 시트에 그대로 남아 있어요.'))return;
-  SY={};saveSY();try{localStorage.removeItem(BKEY)}catch(e){}setSync('');render()}
+function disconnect(){if(busy||connectingDrive)return alert('동기화가 끝나면 다시 시도해 주세요.');if(!confirm('이 기기에서 동기화 연결을 끊을까요?\n기록은 이 기기와 클라우드에 그대로 남아 있어요.'))return;
+  driveSession=null;SY={};saveSY();try{localStorage.removeItem(BKEY)}catch(e){}setSync('');render()}
 
 function syncCard(){
-  const h='<div class="card"><h2>폰·컴퓨터 같이 쓰기 (구글 시트)</h2>';
+  const h=driveCard()+(SY.drive?'':'<div class="card"><h2>구글 시트 연결 (기존 방식)</h2>');
   if(!syncOn())return h+`<p class="muted" style="margin-bottom:10px">연결 전에는 이 기기에만 저장돼요. 폰과 컴퓨터에서 함께 쓰려면 <a href="${GUIDE_URL}" target="_blank" rel="noopener noreferrer">설정 방법</a>에 따라 본인의 구글 시트를 연결해 주세요.</p>
   <label for="cUrl">웹 앱 URL</label><input type="url" id="cUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
   <label for="cKey">비밀번호</label><input id="cKey" type="password" placeholder="Apps Script에 적은 SECRET 값">
@@ -1180,7 +1183,7 @@ function updateHomeCalendar(){
   const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done,t.title,t.time||'']));
   const source=syncOn()&&SY.ver?SY.url:'';
   const ledger=JSON.stringify({day:dayOf(S),cardDay:cardDay(),p:S.p},['day','cardDay','p',...Object.keys(S.p),'start','fixed','tx','plan','date','amt','back','type','pay']);
-  const state={events,ledger,source,secret:source?SY.key:'',version:String(SY.ver||0),dirty:!!SY.dirty};
+  const state={events,ledger,source,secret:source?(SY.drive||SY.key):'',version:String(SY.ver||0),dirty:!!SY.dirty};
   if(lastWidgetData&&Object.keys(state).every(k=>state[k]===lastWidgetData[k]))return;
   lastWidgetData=state;
   lifeAndroid.updateCalendar(state).catch(()=>{

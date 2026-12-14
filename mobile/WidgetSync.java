@@ -76,7 +76,7 @@ public class WidgetSync extends JobService {
     static synchronized void local(Context c, String events, String ledger, String source, String secret,
                                    long version, boolean dirty) throws Exception {
         SharedPreferences p = prefs(c);
-        if (secret.isEmpty() || !source.matches("https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec")) {
+        if (secret.isEmpty() || !source.matches("drive:[A-Za-z0-9_-]+") && !source.matches("https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec")) {
             if (p.contains("token")) { cancel(c); inbox(c).delete(); }
             p.edit().clear().putString("events",events).putString("ledger",ledger).apply();
             return;
@@ -116,8 +116,19 @@ public class WidgetSync extends JobService {
         return events;
     }
 
-    private static JSONObject fetch(String source,String secret) throws Exception {
-        URL url = new URL(source+"?clientSchema=6&key="+URLEncoder.encode(secret,"UTF-8"));
+    private JSONObject fetch(String source,String secret) throws Exception {
+        boolean drive = source.matches("drive:[A-Za-z0-9_-]+");
+        String access = null;
+        if (drive) {
+            com.google.android.gms.auth.api.identity.AuthorizationResult result =
+                com.google.android.gms.tasks.Tasks.await(
+                    com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
+                        .authorize(MainActivity.driveRequest()), 25, java.util.concurrent.TimeUnit.SECONDS);
+            access = result.getAccessToken();
+            if (access == null) throw new IOException("Sign in required");
+        }
+        URL url = drive ? new URL("https://www.googleapis.com/drive/v3/files/"+source.substring(6)+"?alt=media")
+            : new URL(source+"?clientSchema=6&key="+URLEncoder.encode(secret,"UTF-8"));
         for (int attempt=0; attempt<3; attempt++) {
             HttpURLConnection conn = (HttpURLConnection)url.openConnection();
             try {
@@ -125,7 +136,9 @@ public class WidgetSync extends JobService {
                 conn.setConnectTimeout(12000);
                 conn.setReadTimeout(30000);
                 conn.setUseCaches(false);
+                if (drive) conn.setRequestProperty("Authorization","Bearer "+access);
                 int status = conn.getResponseCode();
+                if (drive && status != 200) throw new IOException("Drive unavailable");
                 if (status==302 || status==303 || status==301) {
                     url = new URL(url,conn.getHeaderField("Location"));
                     if (!"https".equals(url.getProtocol()) || !"script.googleusercontent.com".equals(url.getHost()))
@@ -176,7 +189,7 @@ public class WidgetSync extends JobService {
             try {
                 JSONObject reply = fetch(source,unseal(token));
                 long version = reply.getLong("ver");
-                if (!reply.has("error") && version > p.getLong("version",0)) {
+                if (!reply.has("error") && reply.getJSONObject("data").optInt("schemaVersion",0)<=6 && version > p.getLong("version",0)) {
                     JSONObject data=reply.getJSONObject("data");
                     String events=project(data.getJSONObject("tasks")).toString();
                     String ledger=LedgerWidget.project(data).toString();

@@ -1,0 +1,144 @@
+// Drive's private appDataFolder is shared by the web and Android clients of one Cloud project.
+const driveClient='780413886945-9mq4pt8vcso76kumbgn4e51sv3j3m85o.apps.googleusercontent.com';
+const driveScope='https://www.googleapis.com/auth/drive.appdata';
+const driveName='my-life-v1.json';
+const driveRoot='https://www.googleapis.com/drive/v3/files';
+const driveUpload='https://www.googleapis.com/upload/drive/v3/files';
+let driveSession=null,googleLoader,connectingDrive=false;
+function loadGoogleLogin(){
+  if(window.google?.accounts?.oauth2)return Promise.resolve();
+  if(!googleLoader)googleLoader=new Promise((ok,fail)=>{
+    const tag=document.createElement('script');
+    tag.src='https://accounts.google.com/gsi/client';
+    tag.async=true;tag.onload=ok;tag.onerror=()=>{googleLoader=null;fail(Error('Google 로그인을 불러오지 못했어요.'))};
+    document.head.appendChild(tag);
+  });
+  return googleLoader;
+}
+async function authorizeDrive(interactive){
+  if(lifeAndroid)return (await lifeAndroid.driveToken({interactive})).token;
+  if(!interactive){
+    if(driveSession?.until>Date.now())return driveSession.token;
+    throw Error('Google에 다시 로그인해 주세요.');
+  }
+  await loadGoogleLogin();
+  const result=await new Promise((ok,fail)=>{
+    const cancel=()=>fail(Error('Google 로그인을 완료하지 못했어요. 팝업 허용과 계정 권한을 확인해 주세요.'));
+    window.google.accounts.oauth2.initTokenClient({
+      client_id:driveClient,scope:driveScope,include_granted_scopes:false,
+      callback:r=>r.access_token&&r.scope?.split(' ').includes(driveScope)?ok(r):cancel(),
+      error_callback:cancel
+    }).requestAccessToken({prompt:'select_account'});
+  });
+  driveSession={token:result.access_token,until:Date.now()+(Number(result.expires_in)-60)*1000};
+  return driveSession.token;
+}
+async function driveFetch(token,url,options={}){
+  const response=await fetch(url,{...options,cache:'no-store',credentials:'omit',redirect:'error',
+    signal:AbortSignal.timeout(45000),headers:{...options.headers,Authorization:'Bearer '+token}});
+  if(response.status===401)driveSession=null;
+  if(!response.ok&&!(options.method==='PATCH'&&response.status===412))throw Error('Drive 연결에 실패했어요. 로그인과 저장공간을 확인해 주세요.');
+  return response;
+}
+async function driveFind(token){
+  const q=encodeURIComponent("name = '"+driveName+"' and trashed = false");
+  const response=await driveFetch(token,driveRoot+'?spaces=appDataFolder&fields=nextPageToken,incompleteSearch,files(id)&q='+q);
+  const result=await response.json();
+  if(result.nextPageToken||result.incompleteSearch||!Array.isArray(result.files)||result.files.length>1)
+    throw Error('Drive에서 기록 파일을 하나로 확인할 수 없어 연결을 중단했어요.');
+  return result.files[0]?.id;
+}
+function driveFile(id){
+  if(!id||!/^[A-Za-z0-9_-]+$/.test(id))throw Error('잘못된 Drive 파일이에요.');
+  return '/'+id+'?alt=media';
+}
+async function driveRead(token,id){
+  const response=await driveFetch(token,driveRoot+driveFile(id));
+  const doc=await response.json();
+  if(!Number.isSafeInteger(doc.ver)||doc.ver<=0||!doc.data?.p||doc.data.schemaVersion>6)
+    throw Error('Drive 기록 형식을 확인할 수 없어요. 앱 버전을 확인해 주세요.');
+  return {...doc,etag:response.headers.get('etag')};
+}
+async function driveCreate(token,data){
+  const boundary='life_'+crypto.randomUUID();
+  const meta={name:driveName,parents:['appDataFolder'],mimeType:'application/json'};
+  const part=value=>'--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(value)+'\r\n';
+  const ver=Date.now();
+  const response=await driveFetch(token,driveUpload+'?uploadType=multipart&fields=id',{
+    method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},
+    body:part(meta)+part({ver,data})+'--'+boundary+'--\r\n'});
+  const {id}=await response.json();
+  driveFile(id);
+  return {id,ver,data};
+}
+async function driveApi(session,request){
+  // Freeze the sent snapshot before waiting for authorization or the conflict check.
+  const data=request&&JSON.stringify(request.data);
+  const token=await authorizeDrive(false);
+  const current=await driveRead(token,session.drive);
+  if(!request)return current;
+  if(session!==SY)throw Error('연결 변경');
+  if(current.ver!==request.base)return {...current,conflict:true};
+  const ver=Math.max(Date.now(),current.ver+1);
+  const headers={'Content-Type':'application/json'};
+  if(current.etag)headers['If-Match']=current.etag;
+  const response=await driveFetch(token,driveUpload+'/'+session.drive+'?uploadType=media',{
+    method:'PATCH',headers,body:'{"ver":'+ver+',"data":'+data+'}'});
+  if(response.status===412)return {...await driveRead(token,session.drive),conflict:true};
+  return {ok:true,ver};
+}
+async function connectDrive(){
+  if(connectingDrive||busy)return alert('동기화가 끝나면 다시 시도해 주세요.');
+  const previous=SY;
+  if(!previous.drive&&previous.dirty)return alert('먼저 시트에 변경 사항을 동기화해 주세요.');
+  connectingDrive=true;
+  const initial=JSON.stringify(S);
+  const unchanged=()=>previous===SY&&!busy&&!previous.dirty&&initial===JSON.stringify(S);
+  try{
+    const token=await authorizeDrive(true);
+    if(previous.drive){
+      await driveRead(token,previous.drive);
+      if(previous===SY){connectingDrive=false;await pull()}
+      return;
+    }
+    if(previous.url){
+      const sheet=await api();
+      if(sheet.ver!==previous.ver||previous.dirty)
+        throw Error('시트에 변경 사항이 있어요. 지금 동기화 후 다시 시도해 주세요.');
+    }
+    const id=await driveFind(token);
+    let record=id?await driveRead(token,id):null;
+    if(!unchanged())throw Error('기록이 변경됐어요. 다시 시도해 주세요.');
+    const notice=previous.url?'\n기존 시트는 남겨 두고 이 기기의 동기화만 Drive로 전환해요.':'';
+    if(record){
+      const summary=recoverySummary(JSON.stringify(record.data),'Drive');
+      if(!confirm('Google Drive에 이미 기록이 있어요.\n가계부 '+summary.transactions+'건 · 일정 '+summary.tasks+'건 · 레시피 '+summary.recipes+'개\n이 기기의 기록을 Drive 기록으로 교체할까요?'+notice))return;
+    }else{
+      if(!confirm('선택한 Google 계정의 앱 전용 공간에 이 기기의 가계부, 레시피, 사진, 일정을 저장할까요?'+notice))return;
+      if(await driveFind(token)||!unchanged())throw Error('기록이 변경됐어요. 다시 연결해 주세요.');
+      record=await driveCreate(token,JSON.parse(initial));
+    }
+    if(!unchanged())throw Error('기기 기록이 변경됐어요. Drive 연결을 다시 확인해 주세요.');
+    const file=id||record.id;
+    SY={drive:file,url:'drive:'+file,ver:record.ver};
+    if(id){
+      if(!adopt(record)){SY=previous;return}
+    }else{setBase(initial);stamp();render()}
+  }catch(e){
+    if(SY!==previous&&SY.drive&&!previous.drive)SY=previous;
+    alert(e.message||'Drive 연결을 완료하지 못했어요.');
+  }finally{
+    connectingDrive=false;
+    if(!SY.drive)driveSession=null;
+  }
+}
+function driveCard(){
+  if(!lifeAndroid&&window.location.origin==='https://mano-lee.github.io')loadGoogleLogin().catch(()=>{});
+  const linked=!!SY.drive;
+  return '<div class="card"><h2>Google Drive 동기화</h2>'+
+    '<p class="muted" style="margin-bottom:12px">'+(linked?
+      '내 계정의 앱 전용 공간에 연결했어요.':'같은 Google 계정으로 PC와 휴대폰의 기록을 맞춰요. 다른 Drive 파일에는 접근하지 않아요.')+'</p>'+
+    '<button class="btn '+(linked?'ghost':'')+'" onclick="connectDrive()">'+
+    (linked?'Google 다시 로그인':syncOn()?'Google Drive로 이전':'Google 계정으로 연결')+'</button>'+
+    (linked?'':'</div>');
+}

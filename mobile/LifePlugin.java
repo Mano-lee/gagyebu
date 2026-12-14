@@ -10,6 +10,11 @@ import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "Life")
 public class LifePlugin extends Plugin {
+    @PluginMethod public void driveToken(PluginCall call) {
+        MainActivity activity = (MainActivity)getActivity();
+        activity.runOnUiThread(() -> activity.authorizeDrive(call));
+    }
+
     private volatile boolean updating;
 
     @PluginMethod public synchronized void installUpdate(PluginCall call) {
