@@ -242,6 +242,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <link rel="stylesheet" href="tasks.css">
 </head>
 <body class="platform-mode">
+<div id="releaseNotice" role="status" hidden><span id="releaseText"></span><button onclick="$('releaseNotice').hidden=true">닫기</button></div>
 <header id="platformHeader" class="platform-top">
   <button class="platform-wordmark" onclick="openPlatform()" aria-label="내 생활 플랫폼 홈"><img class="platform-logo" src="app-icon.svg" width="33" height="33" alt="">내 생활</button>
   <button id="sharedSettingsButton" class="platform-settings" onclick="openSharedSettings()">설정·백업</button>
@@ -395,6 +396,7 @@ nav button.on{color:var(--accent);font-weight:700}
   </section>
 </div>
 <script src="holidays.js"></script>
+<script src="recovery.js"></script>
 <script src="tasks.js"></script>
 <script src="recipe-collection.js"></script>
 <script src="recipes.js"></script>
@@ -490,7 +492,7 @@ function load(){
 }
 // 시작일이 저장돼 있지 않은 예전 기록은 기간 이름(예: 2026-10-21)에서 읽어옴
 function dayOf(s){const k=Object.keys(s.p)[0];return s.day||(k?Number(k.slice(8)):1)}
-function save(){S.schemaVersion=6;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장에 실패했어요. 저장 공간을 확인하고 백업을 먼저 받아두세요.');return false}
+function save(archive=true){S.schemaVersion=6;try{persistState(S,'변경 전',archive)}catch(e){alert('저장에 실패했어요. 저장 공간을 확인하고 백업을 먼저 받아두세요.');return false}
   if(syncOn()){SY.dirty=true;saveSY();seq++;clearTimeout(pushTimer);pushTimer=setTimeout(push,800)}return true}
 
 function ensure(k){
@@ -794,6 +796,8 @@ function settings(m){
 function sharedSettings(){
   return `<div class="platform-settings-intro"><h1>공통 설정</h1><p>가계부, 레시피, 할 일·일정의 연결·백업을 함께 관리해요.</p></div><div class="setg">${syncCard()}
 
+  ${lifeAndroid?`<div class="card"><h2>앱 업데이트</h2><p id="updateStatus" class="muted">${esc(updateMessage)}</p><button class="btn ghost" onclick="checkRelease(true)">새 버전 확인</button></div>`:''}
+  ${recoveryCard()}
   <div class="card"><h2>가계부·레시피·할 일·일정 백업</h2>
   <p class="muted" style="margin-bottom:6px">지출과 수입, 레시피와 사진, 할 일·일정·메모를 함께 저장하고 불러와요.</p>
   <p class="muted" style="margin-bottom:6px">${syncOn()?'구글 시트에도 저장되고 있어요. 그래도 가끔 백업 파일을 받아두면 더 안전해요.'
@@ -1037,7 +1041,7 @@ function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReade
       const previous=S,previousDay=START_DAY;S=d;START_DAY=dayOf(S);S.cur=periodOf(today());
       if(!save()){S=previous;START_DAY=previousDay;return}openPlatform()}}
     catch(e){alert('올바른 백업 파일이 아니에요')}};r.readAsText(f);inp.value=''}
-function resetAll(){if(confirm('정말 가계부·레시피·할 일·일정의 모든 기록을 지울까요? 되돌릴 수 없어요.'+(syncOn()?'\n연결된 구글 시트의 기록도 지워져요.':''))){S=markRecipeCollection(prepareSharedData({cur:periodOf(today()),day:START_DAY,p:{}}));save();openPlatform()}}
+function resetAll(){if(confirm('가계부·레시피·할 일·일정의 현재 기록을 지울까요? 이 기기의 자동 백업은 남아요.'+(syncOn()?'\n연결된 구글 시트의 기록도 지워져요.':''))){const previous=S;S=markRecipeCollection(prepareSharedData({cur:periodOf(today()),day:START_DAY,p:{}}));if(!save()){S=previous;return}openPlatform()}}
 
 // ---- 구글 시트 동기화 ----
 const SKEY='my-gagyebu-sync';
@@ -1071,7 +1075,7 @@ async function api(body){const str=body&&JSON.stringify({key:SY.key,clientSchema
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
 function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.data.p?j.data:{p:{}}),next=addDocumentRecipes(raw),imported=next!==raw,nextDay=dayOf(next);recipeCollectionPending=false;
   START_DAY=nextDay;next.cur=START_DAY===d0?c:periodOf(today());
-  try{localStorage.setItem(KEY,JSON.stringify(next))}catch(e){START_DAY=d0;setSync('err');alert('불러온 기록을 이 기기에 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return false}
+  try{persistState(next,'동기화 전')}catch(e){START_DAY=d0;setSync('err');alert('불러온 기록을 이 기기에 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return false}
   S=next;SY.ver=j.ver;SY.dirty=false;SY.sent=[];if(j.data)setBase(JSON.stringify(j.data));stamp();render();if(imported)save();return true}
 
 // now: 앱을 닫는 순간처럼 기다릴 수 없을 때는 보내는 중이어도 바로 한 번 더 보냄
@@ -1094,7 +1098,7 @@ function resolve(c){const rs=JSON.stringify(c.data),B=getBase();
     if(JSON.stringify(S)===rs){SY.dirty=false;saveSY();stamp()}else{saveSY();push()}return}
   // 2) 두 기기가 따로 바꿈 → 각자 바꾼 것만 골라 합침
   const m=B&&c.data&&dayOf(S)===dayOf(c.data)&&merge3(B,S,c.data);
-  if(m){try{localStorage.setItem(KEY,JSON.stringify(m))}catch(e){setSync('err');alert('합친 기록을 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return}
+  if(m){try{persistState(m,'동기화 전')}catch(e){setSync('err');alert('합친 기록을 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return}
     S=m;SY.ver=c.ver;SY.sent=[];setBase(rs);
     render();if(JSON.stringify(S)===rs){SY.dirty=false;saveSY();stamp()}else{SY.dirty=true;saveSY();push()}return}
   // 3) 합칠 기준이 없으면(업데이트 직후 첫 충돌, 예산 기간 시작일 변경 등) 직접 고름
@@ -1124,10 +1128,26 @@ async function pull(){
   if(!syncOn()||busy)return;
   if(SY.dirty)return push();
   busy++;setSync('ing');let j=null;
-  try{j=await api()}catch(e){setSync('err')}
+  const session=SY;
+  try{
+    if(lifeAndroid?.pendingSync){
+      const cached=await lifeAndroid.pendingSync({version:String(SY.ver||0),source:SY.url}).catch(()=>null);
+      if(cached?.json&&SY===session&&!SY.dirty&&!currentAppSheet()){
+        const saved=JSON.parse(cached.json);
+        if(saved.ver>SY.ver&&saved.data?.p)adopt(saved);
+      }
+    }
+    if(SY===session&&!SY.dirty)j=await api();
+  }catch(e){setSync('err')}
   busy--;
-  if(!j)return;
+  if(!j||SY!==session)return;
+  if(currentAppSheet()){
+    setSync('');
+    if(lifeAndroid&&j.ver>SY.ver)setTimeout(()=>{if(!currentAppSheet()&&SY===session&&!SY.dirty)pull()},15000);
+    return;
+  }
   if(SY.dirty||!j.data)return push();
+  if(j.ver<SY.ver){setSync('err');return}
   if(j.ver!==SY.ver)adopt(j);else{if(!getBase())setBase(JSON.stringify(j.data));stamp()}}
 
 async function connectSync(){
@@ -1154,7 +1174,7 @@ function syncCard(){
   <label>웹 앱 URL</label><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></details>
   <button class="btn" onclick="connectSync()">연결하기</button></div>`;
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
-  ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">홈 위젯은 약 30분마다 시트를 확인해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
+  ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">앱을 닫아도 약 30분마다 새 기록을 받아 위젯에 표시해요. 앱을 열면 저장된 기록을 적용해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
   <button class="btn ghost" onclick="pull()">지금 동기화</button>
   <button class="btn danger" onclick="disconnect()">연결 해제 (이 기기만)</button></div>`}
 
@@ -1164,22 +1184,32 @@ function updateHomeCalendar(){
   if(!lifeAndroid)return;
   const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done,t.title,t.time||'']));
   const source=syncOn()&&SY.ver?SY.url:'';
-  const state={events,source,secret:source?SY.key:'',version:String(SY.ver||0),dirty:!!SY.dirty};
+  const ledger=JSON.stringify({day:dayOf(S),cardDay:cardDay(),p:S.p},['day','cardDay','p',...Object.keys(S.p),'start','fixed','tx','plan','date','amt','back','type','pay']);
+  const state={events,ledger,source,secret:source?SY.key:'',version:String(SY.ver||0),dirty:!!SY.dirty};
   if(lastWidgetData&&Object.keys(state).every(k=>state[k]===lastWidgetData[k]))return;
   lastWidgetData=state;
   lifeAndroid.updateCalendar(state).catch(()=>{
     lastWidgetData=undefined;
-    if($('widgetSyncInfo'))$('widgetSyncInfo').textContent='위젯 연결에 실패했어요. 앱을 다시 열어 주세요.';
+    if($('widgetSyncInfo'))$('widgetSyncInfo').textContent='백그라운드 동기화 연결에 실패했어요. 앱을 다시 열어 주세요.';
   });
 }
 restoreAppRoute();
+checkRelease();
 lifeAndroid?.addListener('openDay',({day})=>{
   if(/^\d{4}-\d{2}-\d{2}$/.test(day)){taskQuery='';openTaskCalendarDay(day)}
 });
+lifeAndroid?.addListener('openLedger',({action})=>{
+  if(currentAppSheet()||sheetHistoryBackPending){alert('입력 중인 기록을 먼저 저장하거나 닫아 주세요.');return}
+  S.cur=periodOf(today());selDay=selCat=null;openApp('ledger','home');
+  if(action==='in'||action==='out'){openSheet();setType(action);txDraftBaseline=txDraft()}
+});
+if(lifeAndroid&&typeof setInterval==='function')setInterval(()=>{
+  if(document.visibilityState==='visible'&&!currentAppSheet()&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))pull();
+},5*60*1000);
 if(recipeCollectionPending){recipeCollectionPending=false;save()}
 if(syncOn()){setSync('');pull()}
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){pull();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();pull();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
 window.addEventListener('online',pull);
 if(!lifeAndroid&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

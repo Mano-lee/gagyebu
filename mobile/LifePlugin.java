@@ -11,6 +11,14 @@ import java.nio.charset.StandardCharsets;
 @CapacitorPlugin(name = "Life")
 public class LifePlugin extends Plugin {
     @Override protected void handleOnNewIntent(Intent intent) {
+        String action = intent.getStringExtra("ledgerAction");
+        if ("home".equals(action) || "in".equals(action) || "out".equals(action)) {
+            intent.removeExtra("ledgerAction");
+            JSObject event = new JSObject();
+            event.put("action",action);
+            notifyListeners("openLedger",event,true);
+            return;
+        }
         String day = intent.getStringExtra("calendarDay");
         if (day == null || !day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return;
         intent.removeExtra("calendarDay");
@@ -23,11 +31,35 @@ public class LifePlugin extends Plugin {
         String data = call.getString("events");
         if (data == null) { call.reject("Missing events"); return; }
         try {
-            WidgetSync.local(getContext(), data, call.getString("source",""), call.getString("secret",""),
+            String ledger = LedgerWidget.project(new org.json.JSONObject(call.getString("ledger","{}"))).toString();
+            WidgetSync.local(getContext(), data, ledger, call.getString("source",""), call.getString("secret",""),
                 Long.parseLong(call.getString("version","0")), call.getBoolean("dirty",false));
+            WidgetSync.schedule(getContext());
             CalendarWidget.refresh(getContext());
+            LedgerWidget.refresh(getContext());
             call.resolve();
         } catch (Exception e) { call.reject("Widget update failed"); }
+    }
+
+    @PluginMethod public void pendingSync(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            String json = WidgetSync.pending(getContext(),call.getString("source",""),
+                Long.parseLong(call.getString("version","0")));
+            if (json != null) result.put("json",json);
+        } catch (Exception ignored) { /* The regular foreground pull is still available. */ }
+        call.resolve(result);
+    }
+
+    @PluginMethod public void appVersion(PluginCall call) {
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager()
+                .getPackageInfo(getContext().getPackageName(),0);
+            JSObject result = new JSObject();
+            result.put("code",info.versionCode);
+            result.put("version",info.versionName);
+            call.resolve(result);
+        } catch (Exception e) { call.reject("Version unavailable"); }
     }
 
     @PluginMethod public void backup(PluginCall call) {

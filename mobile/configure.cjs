@@ -8,15 +8,15 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget', 'WidgetSync']) {
+for (const name of ['MainActivity', 'LifePlugin', 'CalendarWidget', 'LedgerWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
 edit('android/variables.gradle', 'minSdkVersion = 24', 'minSdkVersion = 26');
-const gradle = 'android/app/build.gradle';
+const gradle = 'android/app/build.gradle',release=require('../release.json');
 fs.writeFileSync(gradle, fs.readFileSync(gradle,'utf8')
-  .replace(/versionCode \d+/, 'versionCode 7')
-  .replace(/versionName "[^"]+"/, 'versionName "1.0.6"'));
+  .replace(/versionCode \d+/, 'versionCode '+release.code)
+  .replace(/versionName "[^"]+"/, 'versionName "'+release.version+'"'));
 edit(main+'AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"');
 edit(main+'AndroidManifest.xml','android:roundIcon="@mipmap/ic_launcher_round"','android:roundIcon="@drawable/life"');
 edit(main+'AndroidManifest.xml','android:icon="@mipmap/ic_launcher"','android:icon="@drawable/life"');
@@ -48,3 +48,16 @@ write('res/values/holidays.xml','<resources><string-array name="holidays">'+
   Object.entries(require('../holidays.js')).map(([day,name])=>`<item>${day} ${name}</item>`).join('')+
   '</string-array></resources>');
 require('./widget-layout.cjs')(main, write);
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".LedgerWidget"'))
+  edit(main+'AndroidManifest.xml','</application>',`<receiver android:name=".LedgerWidget" android:exported="false" android:label="내 생활 가계부">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ledger_widget_info"/>
+        </receiver>
+    </application>`);
+write('res/xml/ledger_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replaceAll('calendar_widget','ledger_widget'));
+require('./ledger-layout.cjs')(write);

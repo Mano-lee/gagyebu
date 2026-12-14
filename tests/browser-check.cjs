@@ -12,7 +12,7 @@ const browserPath=process.env.BROWSER_PATH||[
   '/usr/bin/google-chrome','/usr/bin/chromium'
 ].find(p=>fs.existsSync(p));
 if(!browserPath)throw new Error('Set BROWSER_PATH to an installed Chromium browser.');
-const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
+const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','recovery.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
@@ -545,6 +545,16 @@ let browser,socket,profile;
   assert.equal(await evaluate(`document.querySelectorAll('.recipe-steps li').length`),2);
   await evaluate('openPlatform()');
   assert.deepEqual(await evaluate('platformAppIds()'),['tasks','ledger','recipes']);
+  console.log('Checking offline deletion recovery and undo of the restore.');
+  await evaluate(`window.confirm=()=>true;window.alert=()=>{};delete S.tasks['${eventId}'];save();openSharedSettings();showRecovery()`);
+  await waitFor(()=>evaluate("document.querySelector('.restore-point')!==null"),'offline recovery list');
+  await evaluate("document.querySelector('.restore-point').click()");
+  await waitFor(()=>evaluate(`!!S.tasks['${eventId}']&&activeApp==='platform'`),'deleted task restored');
+  assert.equal(await evaluate(`S.recipes['${recipeId}'].images.length`),1);
+  await evaluate("openSharedSettings();showRecovery()");
+  await waitFor(()=>evaluate("document.querySelector('.restore-point')?.textContent.includes('복원 직전')"),'safe restore point');
+  await evaluate("document.querySelector('.restore-point').click()");
+  await waitFor(()=>evaluate(`!S.tasks['${eventId}']&&activeApp==='platform'`),'undo restore');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: ledger and recipes regression checks; tasks with calendar, undated notes, timed events, importance, search, completion/undo, save/edit/delete, native Back, mobile/desktop layouts, shared backup and offline persistence.');
   console.log('Screenshots: .qa-preview/platform-mobile.png, .qa-preview/platform-desktop.png');

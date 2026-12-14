@@ -34,6 +34,7 @@ function app(initial,includeCollection=false,life=null){
   vm.runInContext(fs.readFileSync(path.join(root,'holidays.js'),'utf8'),context,{filename:'holidays.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'tasks.js'),'utf8'),context,{filename:'tasks.js'});
   vm.runInContext(recipes,context,{filename:'recipes.js'});
+  vm.runInContext(fs.readFileSync(path.join(root,'recovery.js'),'utf8'),context,{filename:'recovery.js'});
   vm.runInContext(sharedData,context,{filename:'shared-data.js'});
   vm.runInContext(platform,context,{filename:'platform.js'});
   if(life)context.window.Capacitor={Plugins:{Life:life}};
@@ -41,11 +42,68 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,alerts,memory,context};
 }
+test('release notices only appear for newer APK versions and use text content',async()=>{
+  const life={addListener(){},async updateCalendar(){}};
+  const a=app(undefined,false,life);
+  life.appVersion=async()=>({code:8,version:'1.0.7'});
+  a.context.AbortSignal=AbortSignal;
+  a.el('releaseNotice').hidden=true;
+  a.context.fetch=async()=>({ok:true,json:async()=>({code:8,version:'1.0.7'})});
+  await a.run('checkRelease(true)');
+  assert.equal(a.el('releaseNotice').hidden,true);
+  assert.match(a.el('updateStatus').textContent,/최신/);
+  a.context.fetch=async()=>({ok:true,json:async()=>({code:9,version:'1.0.8',notes:'<b>test</b>'})});
+  await a.run('checkRelease(true)');
+  assert.equal(a.el('releaseNotice').hidden,false);
+  assert.match(a.el('releaseText').textContent,/1\.0\.8/);
+  assert.equal(a.el('releaseText').innerHTML,'');
+});
+test('foreground accepts newer offline inbox, keeps drafts and ignores stale responses',async()=>{
+  let cached,reads=0;
+  const a=app(undefined,false,{addListener(){},async updateCalendar(){},async pendingSync(){reads++;return {json:JSON.stringify(cached)}}});
+  a.run("SY={url:'test',key:'test',ver:1}");
+  const initial=a.json('S');
+  cached={ver:2,data:{...initial,tasks:{x:{id:'x',title:'PC appointment',date:'2027-01-01'}}}};
+  a.context.fetch=async()=>{throw Error('offline')};
+  await a.run('pull()');
+  assert.equal(a.run('SY.ver'),2);
+  assert.equal(a.run('S.tasks.x.title'),'PC appointment');
+  cached={ver:3,data:initial};
+  a.run("openTaskSheet();$('tkTitle').value='draft'");
+  await a.run('pull()');
+  assert.equal(a.run('SY.ver'),2);
+  assert.equal(a.el('tkTitle').value,'draft');
+  a.run('closeTaskSheet(true)');
+  cached={ver:1,data:initial};
+  a.context.fetch=async()=>({json:async()=>cached});
+  await a.run('pull()');
+  assert.equal(a.run('SY.ver'),2);
+  a.run('SY.dirty=true');
+  a.context.fetch=async()=>{throw Error('offline')};
+  await a.run('pull()');
+  assert.equal(reads,3);
+  assert.equal(a.run('SY.dirty'),true);
+});
+test('widget quick entry opens today with the correct type and leaves edits alone',()=>{
+  const listeners={};
+  const a=app(undefined,false,{addListener(name,f){listeners[name]=f},async updateCalendar(){}});
+  a.run("S.cur=shiftPeriod(S.cur,-1)");
+  listeners.openLedger({action:'in'});
+  assert.equal(a.run('fType'),'in');
+  assert.equal(a.el('fDate').value,a.run('today()'));
+  assert.equal(a.run('txDraft()===txDraftBaseline'),true);
+  a.el('fAmt').value='123';
+  listeners.openLedger({action:'out'});
+  assert.equal(a.el('fAmt').value,'123');
+  a.run('closeSheet(true)');
+  listeners.openLedger({action:'out'});
+  assert.equal(a.run('fType'),'out');
+});
 test('Android widget receives dated titles and times without notes, opens selected day and exports JSON',async()=>{
   const updates=[];
   let openDay,backup;
   const a=app(undefined,false,{
-    addListener(name,fn){assert.equal(name,'openDay');openDay=fn},
+    addListener(name,fn){if(name==='openDay')openDay=fn},
     async updateCalendar({events}){updates.push(JSON.parse(events))},
     async backup(data){backup=data}
   });

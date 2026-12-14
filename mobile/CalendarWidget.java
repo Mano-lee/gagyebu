@@ -13,7 +13,6 @@ import org.json.*;
 
 public class CalendarWidget extends AppWidgetProvider {
     @Override public void onEnabled(Context context) { WidgetSync.schedule(context); }
-    @Override public void onDisabled(Context context) { WidgetSync.cancel(context); }
     private static void color(RemoteViews view, Context context, int id, int resource) {
         if (Build.VERSION.SDK_INT >= 31) view.setColor(id, "setTextColor", resource);
         else view.setTextColor(id, context.getColor(resource));

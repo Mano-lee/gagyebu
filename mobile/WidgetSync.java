@@ -5,6 +5,7 @@ import android.content.*;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.util.AtomicFile;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +17,8 @@ import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import org.json.*;
 
-// The job can only update the widget snapshot, never the WebView ledger or the sheet.
+// Background reads never write to the sheet. The WebView validates and adopts the
+// encrypted inbox on resume, using the same path as an ordinary foreground pull.
 public class WidgetSync extends JobService {
     private static final int JOB = 2606;
     private static final String ALIAS = "mylife.widget";
@@ -57,12 +59,26 @@ public class WidgetSync extends JobService {
         return new String(cipher.doFinal(Base64.decode(token.substring(dot+1),0)),StandardCharsets.UTF_8);
     }
 
-    static synchronized void local(Context c, String events, String source, String secret,
+    private static AtomicFile inbox(Context c) {
+        return new AtomicFile(new File(c.getNoBackupFilesDir(),"sheet-inbox.enc"));
+    }
+
+    static synchronized String pending(Context c, String source, long version) throws Exception {
+        SharedPreferences p=prefs(c);
+        if (!source.equals(p.getString("source","")) || p.getBoolean("dirty",true)
+                || version>=p.getLong("version",0) || !inbox(c).getBaseFile().exists()) return null;
+        JSONObject envelope=new JSONObject(unseal(new String(inbox(c).readFully(),StandardCharsets.UTF_8)));
+        if (!p.getString("token","").equals(envelope.getString("token"))) return null;
+        JSONObject reply=envelope.getJSONObject("reply");
+        return reply.getLong("ver")==p.getLong("version",0)?reply.toString():null;
+    }
+
+    static synchronized void local(Context c, String events, String ledger, String source, String secret,
                                    long version, boolean dirty) throws Exception {
         SharedPreferences p = prefs(c);
         if (secret.isEmpty() || !source.matches("https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec")) {
-            if (p.contains("token")) cancel(c);
-            p.edit().clear().putString("events",events).apply();
+            if (p.contains("token")) { cancel(c); inbox(c).delete(); }
+            p.edit().clear().putString("events",events).putString("ledger",ledger).apply();
             return;
         }
         String token = p.getString("token","");
@@ -71,14 +87,17 @@ public class WidgetSync extends JobService {
             try { same = secret.equals(unseal(token)); } catch (Exception expired) { same = false; }
         }
         if (!same) {
-            p.edit().clear().putString("events",events).apply();
+            inbox(c).delete();
+            p.edit().clear().putString("events",events).putString("ledger",ledger).apply();
             token = seal(secret);
         }
         SharedPreferences.Editor next = p.edit().putString("source",source).putString("token",token)
             .putBoolean("dirty",dirty).putLong("revision",p.getLong("revision",0)+1);
         // On resume the web app may still show an older copy until its foreground pull finishes.
-        if (!same || dirty || version >= p.getLong("version",0))
-            next.putString("events",events).putLong("version",version);
+        if (!same || dirty || version >= p.getLong("version",0)) {
+            if (inbox(c).getBaseFile().exists()) inbox(c).delete();
+            next.putString("events",events).putString("ledger",ledger).putLong("version",version);
+        }
         next.apply();
     }
 
@@ -130,11 +149,20 @@ public class WidgetSync extends JobService {
         throw new IOException("Redirect limit");
     }
 
-    static synchronized boolean accept(SharedPreferences p, String token, long revision, long version, String events) {
+    static synchronized boolean accept(SharedPreferences p, String token, long revision, long version,
+                                       String events, String ledger, AtomicFile file, byte[] encrypted) throws IOException {
         if (Thread.currentThread().isInterrupted() || p.getBoolean("dirty",true) ||
             !token.equals(p.getString("token","")) || revision != p.getLong("revision",0) ||
             version <= p.getLong("version",0)) return false;
-        p.edit().putString("events",events).putLong("version",version).apply();
+        FileOutputStream out=file.startWrite();
+        try {
+            out.write(encrypted);
+            file.finishWrite(out);
+        } catch(IOException failure) {
+            file.failWrite(out);
+            throw failure;
+        }
+        p.edit().putString("events",events).putString("ledger",ledger).putLong("version",version).apply();
         return true;
     }
 
@@ -149,8 +177,15 @@ public class WidgetSync extends JobService {
                 JSONObject reply = fetch(source,unseal(token));
                 long version = reply.getLong("ver");
                 if (!reply.has("error") && version > p.getLong("version",0)) {
-                    String events = project(reply.getJSONObject("data").getJSONObject("tasks")).toString();
-                    if (accept(p,token,revision,version,events)) CalendarWidget.refresh(this);
+                    JSONObject data=reply.getJSONObject("data");
+                    String events=project(data.getJSONObject("tasks")).toString();
+                    String ledger=LedgerWidget.project(data).toString();
+                    String envelope=new JSONObject().put("token",token).put("reply",reply).toString();
+                    byte[] encrypted=seal(envelope).getBytes(StandardCharsets.UTF_8);
+                    if (accept(p,token,revision,version,events,ledger,inbox(this),encrypted)) {
+                        CalendarWidget.refresh(this);
+                        LedgerWidget.refresh(this);
+                    }
                 }
             } catch (Exception unavailable) {
                 // Offline, rejected or malformed responses leave the last good snapshot intact.
@@ -159,7 +194,7 @@ public class WidgetSync extends JobService {
             }
             return null;
         });
-        new Thread(running,"calendar-read").start();
+        new Thread(running,"sheet-read").start();
         return true;
     }
 

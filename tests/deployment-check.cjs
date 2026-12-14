@@ -27,12 +27,12 @@ async function verify(){
   const pagesRun=runs?.workflow_runs?.find(r=>r.head_sha===sha&&/pages/i.test(r.name));
   if(pagesRun&&pagesRun.status==='completed'&&pagesRun.conclusion!=='success')throw new Error('GitHub Pages workflow failed: '+pagesRun.html_url);
   if(build?.commit===sha&&build.status==='errored')throw new Error('GitHub Pages build failed: '+(build.error?.message||'unknown error'));
-  const assets=['index.html','platform.js','platform.css','shared-data.js','recipes.js','recipes.css','recipe-collection.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png'];
+  const assets=['release.json','index.html','platform.js','platform.css','shared-data.js','recipes.js','recipes.css','recipe-collection.js','recovery.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png'];
   const checks=await Promise.all(assets.map(async name=>{
     const response=await fetch(site+(name==='index.html'?'':name)+'?deploy='+sha+'&t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(20000)});
     if(!response.ok)return {name,ok:false,status:response.status};
     const actual=Buffer.from(await response.arrayBuffer()),expected=execFileSync('git',['show',sha+':'+name],{cwd:root,windowsHide:true});
-    const text=/\.(html|js|css|webmanifest|svg)$/.test(name);
+    const text=/\.(html|js|css|json|webmanifest|svg)$/.test(name);
     const normalize=b=>text?Buffer.from(b.toString('utf8').replace(/\r\n/g,'\n')):b;
     return {name,ok:hash(normalize(actual))===hash(normalize(expected)),status:response.status};
   }));
