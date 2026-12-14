@@ -494,7 +494,7 @@ function load(){
 // 시작일이 저장돼 있지 않은 예전 기록은 기간 이름(예: 2026-10-21)에서 읽어옴
 function dayOf(s){const k=Object.keys(s.p)[0];return s.day||(k?Number(k.slice(8)):1)}
 function save(archive=true){S.schemaVersion=6;try{persistState(S,'변경 전',archive)}catch(e){alert('저장에 실패했어요. 저장 공간을 확인하고 백업을 먼저 받아두세요.');return false}
-  if(syncOn()){SY.dirty=true;saveSY();seq++;clearTimeout(pushTimer);pushTimer=setTimeout(push,800)}return true}
+  if(syncOn()){SY.dirty=true;saveSY();if(SY.drive)setSync('pending');seq++;clearTimeout(pushTimer);pushTimer=setTimeout(push,800)}return true}
 
 function ensure(k){
   if(S.p[k])return S.p[k];
@@ -1061,9 +1061,10 @@ function hash(str){let a=0xdeadbeef,b=0x41c6ce57;
   return(4294967296*(2097151&b)+(a>>>0)).toString(36)}
 function syncOn(){return !!(SY.drive||SY.url&&SY.key)}
 function setSync(st,error){syncState=st;driveProblem=st==='err'&&SY.drive&&error?.message?.startsWith('Drive ')?error.message:'';
-  $('syncSt').textContent=!syncOn()||!st?'':st==='ing'?'☁ 동기화 중…':st==='err'?'☁ 연결 안 됨 · 이 기기에 저장해 둠':'☁ 동기화됨 '+(SY.at||'');
-  if($('syncInfo'))$('syncInfo').textContent=syncInfo()}
-function syncInfo(){if(syncState==='ing')return queuedDriveSync===SY?'현재 작업 후 다시 동기화해요.':'동기화 중…';if(SY.drive&&syncState==='err'&&driveProblem)return driveProblem;if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
+  $('syncSt').textContent=!syncOn()||!st?'':st==='pending'?'☁ 저장 대기 중':st==='ing'?'☁ 동기화 중…':st==='err'?'☁ 연결 안 됨 · 이 기기에 저장해 둠':'☁ 동기화됨 '+(SY.at||'');
+  if($('syncInfo'))$('syncInfo').textContent=syncInfo();
+  if($('driveDetails'))$('driveDetails').textContent=driveDetails()}
+function syncInfo(){if(SY.drive&&SY.dirty&&syncState!=='err'&&syncState!=='ing')return '기기 변경 사항을 Drive에 저장하는 중이에요.';if(syncState==='ing')return queuedDriveSync===SY?'현재 작업 후 다시 동기화해요.':'동기화 중…';if(SY.drive&&syncState==='err'&&driveProblem)return driveProblem;if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
   :'연결됨 · 마지막 동기화 '+(SY.at||'-')}
 function stamp(){const d=new Date();SY.at=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;saveSY();setSync('ok')}
 // 보내는 중에 앱을 닫아도 끝까지 전송되도록 keepalive 사용 (브라우저 제한 64KB 이하일 때만)
@@ -1079,7 +1080,7 @@ function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.dat
 // now: 앱을 닫는 순간처럼 기다릴 수 없을 때는 보내는 중이어도 바로 한 번 더 보냄
 async function push(force,now){
   if(!syncOn())return;
-  if(busy&&SY.drive)return;
+  if(SY.drive&&(busy||!SY.dirty))return;
   if(busy&&!now){clearTimeout(pushTimer);pushTimer=setTimeout(()=>push(force),800);return}
   busy++;setSync('ing');const n=seq,sent=JSON.stringify(S);let c=null;
   SY.sent=[...(SY.sent||[]).slice(-4),hash(sent)];saveSY();
@@ -1147,7 +1148,14 @@ async function pull(){
   }
   if(SY.dirty||!j.data)return push();
   if(j.ver<SY.ver){setSync('err');return}
-  if(j.ver!==SY.ver)adopt(j);else{if(!getBase())setBase(JSON.stringify(j.data));stamp()}}
+  if(j.ver!==SY.ver)return adopt(j);
+  if(SY.drive&&!ledgerMatches(S,j.data)){
+    const base=getBase();
+    if(base&&ledgerMatches(base,S)){applyDriveRows(j);return}
+    setSync('err',Error('Drive와 기기의 가계부 내용이 달라요. 가계부 비교를 눌러 확인해 주세요.'));
+    return;
+  }
+  if(!getBase())setBase(JSON.stringify(j.data));stamp()}
 
 async function connectSync(){
   if(connectingDrive||syncOn())return;
@@ -1173,6 +1181,8 @@ function syncCard(){
   <button class="btn" onclick="connectSync()">연결하기</button></div>`;
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
   ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">앱을 닫아도 약 30분마다 새 기록을 받아 위젯에 표시해요. 앱을 열면 저장된 기록을 적용해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
+  ${SY.drive?`<p class="muted" id="driveDetails">${driveDetails()}</p>
+  <button class="btn ghost" onclick="compareDriveLedger()">가계부 비교</button>`:''}
   <button class="btn ghost" onclick="requestDriveSync()">지금 동기화</button>
   <button class="btn danger" onclick="disconnect()">연결 해제 (이 기기만)</button></div>`}
 
@@ -1208,7 +1218,7 @@ if(lifeAndroid&&typeof setInterval==='function')setInterval(()=>{
 if(recipeCollectionPending){recipeCollectionPending=false;save()}
 if(syncOn()){setSync('');pull()}
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();requestDriveSync();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();if(!connectingDrive)requestDriveSync();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
 window.addEventListener('online',pull);
 if(!lifeAndroid&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

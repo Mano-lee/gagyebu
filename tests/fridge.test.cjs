@@ -117,6 +117,66 @@ test('Drive migration reads the sheet, writes only to appDataFolder and never sa
   assert.equal(a.run('SY.dirty'),true);
   assert.equal(a.run('syncState'),'err');
 });
+test('phone transaction syncs to web, web delTx saves deletion, phone pulls and persists it',async()=>{
+  const web=driveFixture();
+  const phone=app(undefined,false,{addListener(){},async updateCalendar(){},async driveToken(){return {token:'android'}}});
+  phone.context.AbortSignal=AbortSignal;
+  let cloud={ver:7,data:phone.json('S')};
+  const replies=async(url,opt)=>{
+    if(opt.method==='PATCH')cloud=JSON.parse(opt.body);
+    return clone(cloud);
+  };
+  web.reply=replies;
+  phone.context.fetch=web.context.fetch;
+  for(const device of [phone,web]){
+    device.run("SY={drive:'file',url:'drive:file',ver:7};setBase(JSON.stringify(S))");
+  }
+  web.run("driveSession={token:'browser',until:Date.now()+90000}");
+  phone.run("cur().tx.push({id:'test',date:today(),type:'out',amt:1000,pay:'cash',memo:'test'});save()");
+  await phone.run('push()');
+  assert.equal(phone.run('SY.dirty'),false);
+  await web.run('pull()');
+  assert.equal(web.run("findTx('test').t.amt"),1000);
+  web.run("editId='test';delTx()");
+  assert.equal(web.run("syncState"),'pending');
+  await web.run('push()');
+  assert.equal(web.run('SY.dirty'),false);
+  await phone.run('requestDriveSync()');
+  assert.equal(phone.run("findTx('test')"),null);
+  assert.equal(phone.run("driveRows(load()).length"),0);
+  assert.equal(phone.run("driveDetails()"),web.run("driveDetails()"));
+});
+test('same revision checks transaction differences and protects unconfirmed local edits',async()=>{
+  const a=driveFixture();
+  const remote=a.json('S');
+  a.run("SY={drive:'file',ver:8};driveSession={token:'browser',until:Date.now()+90000};cur().tx.push({id:'old',type:'out',date:today(),amt:200});setBase(JSON.stringify(S))");
+  a.reply=()=>({ver:8,data:remote});
+  await a.run('pull()');
+  assert.equal(a.run("findTx('old')"),null);
+  a.run("cur().tx.push({id:'new',type:'out',date:today(),amt:300})");
+  await a.run('pull()');
+  assert.equal(a.run('syncState'),'err');
+  assert.equal(a.run("findTx('new').t.amt"),300);
+  a.context.confirm=()=>false;
+  await a.run('compareDriveLedger()');
+  assert.equal(a.run("findTx('new').t.amt"),300);
+  a.context.confirm=()=>true;
+  a.run("S.tasks.keep={id:'keep',title:'Keep my task',date:'2026-12-14'};cur().start=999;");
+  await a.run('compareDriveLedger()');
+  assert.equal(a.run("findTx('new')"),null);
+  assert.equal(a.run('S.tasks.keep.title'),'Keep my task');
+  assert.equal(a.run('cur().start'),999);
+});
+test('unconfirmed Drive write leaves local ledger deletion pending',async()=>{
+  const a=driveFixture();
+  a.run("SY={drive:'file',ver:5,dirty:true};driveSession={token:'browser',until:Date.now()+90000}");
+  const data=a.json('S');
+  a.reply=()=>({ver:5,data});
+  await a.run('push()');
+  assert.equal(a.run('SY.dirty'),true);
+  assert.equal(a.run('syncState'),'err');
+  assert.match(a.run('syncInfo()'),/Drive 저장/);
+});
 test('Drive existing records require consent, then conflict checks precede uploads',async()=>{
   const a=driveFixture();
   const data=a.json('S');
@@ -130,8 +190,10 @@ test('Drive existing records require consent, then conflict checks precede uploa
   assert.equal(a.run('SY.ver'),5);
   assert.equal((await a.run('api({base:4,data:S})')).conflict,true);
   assert.ok(a.calls.every(c=>!c.options.method));
+  let saved={ver:5,data};
+  a.reply=(url,opts)=>opts.method==='PATCH'?(saved=JSON.parse(opts.body)):saved;
   await a.run('api({base:5,data:S})');
-  const patch=a.calls.at(-1).options;
+  const patch=a.calls.at(-2).options;
   assert.equal(patch.method,'PATCH');
   assert.equal(patch.headers['If-Match'],'"revision"');
   assert.ok(JSON.parse(patch.body).ver>5);

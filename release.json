@@ -1,1 +1,1 @@
-{"version": "1.0.11", "code": 12, "notes": "앱을 다시 열 때 동기화가 멈추는 문제와 Google 다시 로그인을 개선했어요.", "sha256": "efc890df561b0af712db24ac74ba8b01521ce2a51d46aeae6880b10f95c83faf"}
+{"version": "1.0.12", "code": 13, "notes": "가계부 거래 비교와 저장 검증을 추가하고 Google 다시 로그인 시 계정 선택을 요청해요.", "sha256": "a0e6c5fe06dfd85a50f7c6aa60197ffdc0a4e6b990e1dab25aa0541011afac7c"}

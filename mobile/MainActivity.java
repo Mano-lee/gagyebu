@@ -14,9 +14,13 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private PluginCall pendingAuthorization;
-    static AuthorizationRequest driveRequest() {
-        return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(
-            new Scope("https://www.googleapis.com/auth/drive.appdata"))).build();
+    static AuthorizationRequest driveRequest() { return driveRequest(false); }
+
+    private static AuthorizationRequest driveRequest(boolean interactive) {
+        AuthorizationRequest.Builder builder = AuthorizationRequest.builder().setRequestedScopes(
+            Collections.singletonList(new Scope("https://www.googleapis.com/auth/drive.appdata")));
+        if (interactive) builder.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT);
+        return builder.build();
     }
 
     private final ActivityResultLauncher<IntentSenderRequest> consent = registerForActivityResult(
@@ -38,7 +42,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     void authorizeDrive(PluginCall call) {
-        Identity.getAuthorizationClient(this).authorize(driveRequest())
+        Identity.getAuthorizationClient(this).authorize(driveRequest(call.getBoolean("interactive",false)))
             // A background sync can outlive onStop. Always settle the Capacitor call.
             .addOnCompleteListener(task -> {
                 if (!task.isSuccessful() || isDestroyed() || isFinishing()) {
