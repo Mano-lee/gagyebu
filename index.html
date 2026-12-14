@@ -1212,7 +1212,7 @@ const lifeAndroid=window.Capacitor?.Plugins?.Life;
 let lastWidgetData;
 function updateHomeCalendar(){
   if(!lifeAndroid)return;
-  const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done]));
+  const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done,t.title,t.time||'']));
   if(events===lastWidgetData)return;
   lastWidgetData=events;
   lifeAndroid.updateCalendar({events}).catch(()=>{lastWidgetData=undefined});

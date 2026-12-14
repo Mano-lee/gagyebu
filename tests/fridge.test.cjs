@@ -41,7 +41,7 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,checks,alerts,memory,context};
 }
-test('Android widget receives only dated ranges and completion, opens selected day and exports JSON',async()=>{
+test('Android widget receives dated titles and times without notes, opens selected day and exports JSON',async()=>{
   const updates=[];
   let openDay,backup;
   const a=app(undefined,false,{
@@ -50,10 +50,10 @@ test('Android widget receives only dated ranges and completion, opens selected d
     async backup(data){backup=data}
   });
   const id=addRangeTask(a,'비공개 약속','2026-12-01','2026-12-03');
-  a.run("S.tasks.note={title:'메모',id:'note'};render()");
-  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',false]]);
+  a.run(`S.tasks.note={title:'메모',id:'note'};Object.assign(S.tasks['${id}'],{notes:'private',time:'09:30'});render()`);
+  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',false,'비공개 약속','09:30']]);
   a.run(`toggleTask('${id}')`);
-  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',true]]);
+  assert.deepEqual(updates.at(-1),[['2026-12-01','2026-12-03',true,'비공개 약속','09:30']]);
   openDay({day:'2026-12-02'});
   assert.equal(a.run('currentAppRoute.section'),'calendar');
   assert.equal(a.run('taskDay'),'2026-12-02');
