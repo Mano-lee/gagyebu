@@ -126,7 +126,7 @@ async function driveApi(session,request){
   if(session!==SY)throw Error('연결 변경');
   if(current.ver<request.base)throw Error('Drive 기록이 이전 버전이라 덮어쓰지 않았어요. 잠시 후 다시 확인해 주세요.');
   const baseData=getBase();
-  if(current.ver!==request.base||(baseData&&!ledgerMatches(baseData,current.data)))return {...current,conflict:true};
+  if(current.ver!==request.base||(baseData&&!driveMatches(baseData,current.data)))return {...current,conflict:true};
   const ver=Math.max(Date.now(),current.ver+1);
   const headers={'Content-Type':'application/json'};
   if(current.etag)headers['If-Match']=current.etag;
@@ -135,7 +135,7 @@ async function driveApi(session,request){
   if(response.status===412)return {...await driveRead(token,session.drive),conflict:true};
   // Only acknowledge an upload once Drive returns the saved revision and transactions.
   const saved=await driveRead(token,session.drive);
-  if(saved.ver!==ver||!ledgerMatches(saved.data,JSON.parse(data)))
+  if(saved.ver!==ver||!driveMatches(saved.data,JSON.parse(data)))
     throw Error('Drive 저장 결과가 일치하지 않아요. 이 기기에 변경을 보관했어요. 지금 동기화를 다시 눌러 주세요.');
   return {ok:true,ver};
 }
@@ -186,6 +186,7 @@ async function connectDrive(){
   }finally{
     connectingDrive=false;
     if(!SY.drive)driveSession=null;
+    updateDrivePrompt();
     finishDriveSync();
   }
 }
@@ -197,10 +198,79 @@ function driveRows(data){
 function ledgerMatches(a,b){
   return JSON.stringify(driveRows(a))===JSON.stringify(driveRows(b));
 }
+function driveChecks(data){
+  const tasks=Object.keys(data.tasks||{}).sort().map(id=>[id,!!data.tasks[id].done]);
+  const payments=Object.keys(data.p).sort().flatMap(key=>{
+    const p=data.p[key];
+    return p.fixed.length||p.cardDone?[[key,!!p.cardDone,p.fixed.map(f=>[f.name,f.day,f.amt,!!f.done])]]:[];
+  });
+  return JSON.stringify([tasks,payments]);
+}
+function driveMatches(a,b){
+  return ledgerMatches(a,b)&&driveChecks(a)===driveChecks(b);
+}
+function reconcileDriveChecks(remote){
+  // Only copy completion fields for matching items. Never replace unrelated local data.
+  const next=JSON.parse(JSON.stringify(S));
+  for(const [id,t] of Object.entries(next.tasks||{})){
+    const other=remote.data.tasks?.[id];
+    if(other&&!!other.done!==!!t.done){
+      t.done=!!other.done;
+      t.completedAt=other.completedAt||'';
+      if(other.updatedAt)t.updatedAt=other.updatedAt;
+    }
+  }
+  for(const [key,p] of Object.entries(next.p)){
+    const other=remote.data.p[key];
+    if(!other)continue;
+    p.cardDone=!!other.cardDone;
+    p.fixed.forEach((item,i)=>{
+      const match=other.fixed[i];
+      if(match&&item.name===match.name&&item.day===match.day&&item.amt===match.amt)item.done=!!match.done;
+    });
+  }
+  if(driveChecks(next)!==driveChecks(remote.data))return false;
+  if(!adopt({...remote,data:next}))return false;
+  setBase(JSON.stringify(remote.data));
+  return true;
+}
+async function compareDriveChecks(){
+  if(!SY.drive||busy||connectingDrive||currentAppSheet())return alert('현재 작업을 마친 후 다시 확인해 주세요.');
+  const session=SY,start=seq;
+  busy++;
+  try{
+    const remote=await driveRead(await authorizeDrive(false),session.drive);
+    if(session!==SY||start!==seq||SY.dirty||remote.ver<SY.ver||currentAppSheet())
+      return alert('저장할 변경 사항이 있어요. 먼저 지금 동기화를 눌러 주세요.');
+    if(driveChecks(S)===driveChecks(remote.data))return alert('할 일, 고정지출, 카드 대금 체크 상태가 Drive와 일치해요.');
+    if(remote.ver>SY.ver)return alert('Drive에 새 기록이 있어요. 지금 동기화를 눌러 주세요.');
+    if(confirm('이 기기의 할 일·고정지출·카드 대금 체크 상태를 Drive에 저장된 상태로 맞출까요?')&&!reconcileDriveChecks(remote))
+      alert('항목 구성이 달라 체크 상태를 교체하지 않았어요. 두 기기의 백업을 먼저 저장해 주세요.');
+  }catch(e){setSync('err',e);alert(syncInfo())}
+  finally{busy--;finishDriveSync();if(session===SY&&seq!==start&&SY.dirty)push()}
+}
+function webNeedsLogin(){
+  return !!(SY.drive&&!lifeAndroid&&!(driveSession?.until>Date.now()));
+}
+function updateDrivePrompt(){
+  const notice=$('driveLoginNotice');
+  if(!notice)return;
+  notice.hidden=!webNeedsLogin()||connectingDrive;
+  if(!notice.hidden&&window.location.origin==='https://mano-lee.github.io')loadGoogleLogin().catch(()=>{});
+}
+let lastDriveCheck=0;
+function refreshDriveWhenActive(){
+  if(!SY.drive||document.visibilityState!=='visible'||busy||connectingDrive||currentAppSheet()||
+     ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+  if(webNeedsLogin()){setSync('err');return}
+  if(Date.now()-lastDriveCheck<5000)return;
+  lastDriveCheck=Date.now();
+  return pull();
+}
 function driveDetails(){
   if(!SY.drive)return '';
   const rows=driveRows(S);
-  return '연결 코드 '+hash(SY.drive).slice(-8)+' · 가계부 '+rows.length+'건 (예정 포함) · 내역 코드 '+hash(JSON.stringify(rows)).slice(-8);
+  return '연결 코드 '+hash(SY.drive).slice(-8)+' · 가계부 '+rows.length+'건 (예정 포함) · 내역 코드 '+hash(JSON.stringify(rows)).slice(-8)+' · 체크 코드 '+hash(driveChecks(S)).slice(-8);
 }
 function applyDriveRows(remote){
     const next={...S,p:{...S.p}};

@@ -185,6 +185,8 @@ nav button.on{color:var(--accent);font-weight:700}
 .splits button{flex:1;border:1px solid var(--line);background:#fbfaf7;border-radius:10px;padding:7px 0;font-size:13px;color:var(--ink);cursor:pointer}
 .splits button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .backw input{text-align:right}
+#driveLoginNotice{margin:12px auto;padding:12px 16px;max-width:720px;color:#184c40;background:#e2f4ed;border-radius:12px;font-size:14px;line-height:1.6}
+#driveLoginNotice button{border:0;border-radius:9px;background:#176c59;color:white;font-weight:bold;padding:8px 12px}
 .sy{font-size:11px;opacity:.75;margin-top:10px;text-align:right}
 .sy:empty{display:none}
 .brand,.fabt{display:none}
@@ -301,6 +303,7 @@ nav button.on{color:var(--accent);font-weight:700}
   <button id="tk-done" onclick="openApp('tasks','done')">완료</button>
 </nav>
 </aside>
+<div id="driveLoginNotice" hidden role="status">이 PC에는 저장된 기록이 표시돼요. 휴대폰의 변경 사항을 받으려면 <button type="button" onclick="connectDrive()">Google 다시 로그인</button></div>
 <main id="view"></main>
 
 <!-- 지출/수입 추가·수정 창 -->
@@ -397,7 +400,7 @@ nav button.on{color:var(--accent);font-weight:700}
 </div>
 <script src="holidays.js"></script>
 <script src="recovery.js"></script>
-<script src="drive.js"></script>
+<script src="drive.js?v=13"></script>
 <script src="tasks.js"></script>
 <script src="recipe-collection.js"></script>
 <script src="recipes.js"></script>
@@ -1060,11 +1063,11 @@ function hash(str){let a=0xdeadbeef,b=0x41c6ce57;
   a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
   return(4294967296*(2097151&b)+(a>>>0)).toString(36)}
 function syncOn(){return !!(SY.drive||SY.url&&SY.key)}
-function setSync(st,error){syncState=st;driveProblem=st==='err'&&SY.drive&&error?.message?.startsWith('Drive ')?error.message:'';
+function setSync(st,error){updateDrivePrompt();syncState=st;driveProblem=st==='err'&&SY.drive&&error?.message?.startsWith('Drive ')?error.message:'';
   $('syncSt').textContent=!syncOn()||!st?'':st==='pending'?'☁ 저장 대기 중':st==='ing'?'☁ 동기화 중…':st==='err'?'☁ 연결 안 됨 · 이 기기에 저장해 둠':'☁ 동기화됨 '+(SY.at||'');
   if($('syncInfo'))$('syncInfo').textContent=syncInfo();
   if($('driveDetails'))$('driveDetails').textContent=driveDetails()}
-function syncInfo(){if(SY.drive&&SY.dirty&&syncState!=='err'&&syncState!=='ing')return '기기 변경 사항을 Drive에 저장하는 중이에요.';if(syncState==='ing')return queuedDriveSync===SY?'현재 작업 후 다시 동기화해요.':'동기화 중…';if(SY.drive&&syncState==='err'&&driveProblem)return driveProblem;if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
+function syncInfo(){if(webNeedsLogin())return 'Google 로그인이 필요해요. 이 브라우저의 변경 사항은 로그인 후 동기화됩니다.';if(SY.drive&&SY.dirty&&syncState!=='err'&&syncState!=='ing')return '기기 변경 사항을 Drive에 저장하는 중이에요.';if(syncState==='ing')return queuedDriveSync===SY?'현재 작업 후 다시 동기화해요.':'동기화 중…';if(SY.drive&&syncState==='err'&&driveProblem)return driveProblem;if(SY.drive&&syncState==='err')return '기기에 저장했어요. 인터넷 연결을 확인하고 같은 Google 계정으로 다시 로그인해 주세요.';return syncState==='err'?'지금은 연결이 안 돼서 이 기기에만 저장해 두었어요. 다시 연결되면 자동으로 올라가요.'
   :'연결됨 · 마지막 동기화 '+(SY.at||'-')}
 function stamp(){const d=new Date();SY.at=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;saveSY();setSync('ok')}
 // 보내는 중에 앱을 닫아도 끝까지 전송되도록 keepalive 사용 (브라우저 제한 64KB 이하일 때만)
@@ -1081,6 +1084,7 @@ function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.dat
 async function push(force,now){
   if(!syncOn())return;
   if(SY.drive&&(busy||!SY.dirty))return;
+  if(SY.drive&&connectingDrive){queuedDriveSync=SY;return}
   if(busy&&!now){clearTimeout(pushTimer);pushTimer=setTimeout(()=>push(force),800);return}
   busy++;setSync('ing');const n=seq,sent=JSON.stringify(S);let c=null;
   SY.sent=[...(SY.sent||[]).slice(-4),hash(sent)];saveSY();
@@ -1114,6 +1118,14 @@ function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pic
   for(const k of new Set([...Object.keys(L.p),...Object.keys(R.p)])){const b=B.p&&B.p[k]||{},l=L.p[k],r=R.p[k],m={};
     if(!l||!r){const{tx,plan,...rest}=l||r;out.p[k]={...rest,tx:[]};continue}
     for(const f of new Set([...Object.keys(l),...Object.keys(r)]))if(f!=='tx'&&f!=='plan'){const v=pick(b[f],l[f],r[f]);if(v!==undefined)m[f]=v}
+    // Independent checks in the same billing period should survive concurrent edits.
+    if(b.fixed&&l.fixed.length===b.fixed.length&&r.fixed.length===b.fixed.length){
+      m.fixed=m.fixed.map((item,i)=>{
+        const original=b.fixed[i],left=l.fixed[i],right=r.fixed[i];
+        const same=f=>f.name===original.name&&f.amt===original.amt&&f.day===original.day;
+        return same(left)&&same(right)?{...item,done:pick(original.done,left.done,right.done)}:item;
+      });
+    }
     m.tx=[];out.p[k]=m}
   const flat=s=>{const o={};for(const k in s.p||{})for(const a of ['tx','plan'])for(const t of s.p[k][a]||[])o[a+t.id]={k,a,t:normalizePurchase(t)};return o};
   const fb=flat(B),fl=flat(L),fr=flat(R);
@@ -1149,6 +1161,13 @@ async function pull(){
   if(SY.dirty||!j.data)return push();
   if(j.ver<SY.ver){setSync('err');return}
   if(j.ver!==SY.ver)return adopt(j);
+  if(SY.drive&&driveChecks(S)!==driveChecks(j.data)){
+    const base=getBase();
+    if(base&&driveMatches(base,S)&&!ledgerMatches(S,j.data))return adopt(j);
+    if(base&&driveChecks(base)===driveChecks(S)&&ledgerMatches(S,j.data)&&reconcileDriveChecks(j))return;
+    setSync('err',Error('Drive 체크 상태가 달라요. 설정·백업에서 체크 상태를 확인해 주세요.'));
+    return;
+  }
   if(SY.drive&&!ledgerMatches(S,j.data)){
     const base=getBase();
     if(base&&ledgerMatches(base,S)){applyDriveRows(j);return}
@@ -1182,6 +1201,7 @@ function syncCard(){
   return h+`<p class="muted" id="syncInfo" style="margin-bottom:6px">${syncInfo()}</p>
   ${lifeAndroid?'<p class="muted" id="widgetSyncInfo">앱을 닫아도 약 30분마다 새 기록을 받아 위젯에 표시해요. 앱을 열면 저장된 기록을 적용해요. 절전 상태에서는 늦어질 수 있어요.</p>':''}
   ${SY.drive?`<p class="muted" id="driveDetails">${driveDetails()}</p>
+  <button class="btn ghost" onclick="compareDriveChecks()">체크 상태 비교</button>
   <button class="btn ghost" onclick="compareDriveLedger()">가계부 비교</button>`:''}
   <button class="btn ghost" onclick="requestDriveSync()">지금 동기화</button>
   <button class="btn danger" onclick="disconnect()">연결 해제 (이 기기만)</button></div>`}
@@ -1212,9 +1232,13 @@ lifeAndroid?.addListener('openLedger',({action})=>{
   S.cur=periodOf(today());selDay=selCat=null;openApp('ledger','home');
   if(action==='in'||action==='out'){openSheet();setType(action);txDraftBaseline=txDraft()}
 });
-if(lifeAndroid&&typeof setInterval==='function')setInterval(()=>{
-  if(document.visibilityState==='visible'&&!currentAppSheet()&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))pull();
-},5*60*1000);
+if(typeof setInterval==='function'){
+  setInterval(refreshDriveWhenActive,60000);
+  if(lifeAndroid)setInterval(()=>{
+    if(!SY.drive&&document.visibilityState==='visible'&&!currentAppSheet()&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))pull();
+  },5*60*1000);
+}
+window.addEventListener('focus',refreshDriveWhenActive);
 if(recipeCollectionPending){recipeCollectionPending=false;save()}
 if(syncOn()){setSync('');pull()}
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)

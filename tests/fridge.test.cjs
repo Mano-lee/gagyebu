@@ -117,6 +117,55 @@ test('Drive migration reads the sheet, writes only to appDataFolder and never sa
   assert.equal(a.run('SY.dirty'),true);
   assert.equal(a.run('syncState'),'err');
 });
+test('phone checks flow to a visible desktop and expired sessions show login without losing edits',async()=>{
+  const web=driveFixture();
+  const phone=app(undefined,false,{addListener(){},async updateCalendar(){},async driveToken(){return {token:'android'}}});
+  phone.context.AbortSignal=AbortSignal;
+  for(const device of [phone,web]){
+    device.run("S.tasks.test={id:'test',title:'test',done:false};cur().fixed=[{name:'rent',day:1,amt:100,done:false}];SY={drive:'same',url:'drive:same',ver:3};setBase(JSON.stringify(S))");
+  }
+  let cloud={ver:3,data:phone.json('S')};
+  web.reply=async(url,opts)=>{
+    if(opts.method==='PATCH')cloud=JSON.parse(opts.body);
+    return clone(cloud);
+  };
+  phone.context.fetch=web.context.fetch;
+  web.context.document.visibilityState='visible';
+  phone.run("toggleTask('test');toggleFixed(0);toggleFixed('card')");
+  await phone.run('push()');
+  assert.equal(phone.run('SY.dirty'),false);
+  await web.run('refreshDriveWhenActive()');
+  assert.equal(web.el('driveLoginNotice').hidden,false);
+  web.run("driveSession={token:'fake',until:Date.now()+60000}");
+  await web.run('refreshDriveWhenActive()');
+  assert.equal(web.el('driveLoginNotice').hidden,true);
+  assert.deepEqual(web.json('[S.tasks.test.done,cur().fixed[0].done,cur().cardDone]'),[true,true,true]);
+  assert.equal(web.run('driveDetails()'),phone.run('driveDetails()'));
+  web.run("driveSession=null;toggleTask('test')");
+  await web.run('refreshDriveWhenActive()');
+  assert.equal(web.run('SY.dirty'),true);
+  assert.equal(web.run('S.tasks.test.done'),false);
+});
+test('same version repairs matching checkboxes and keeps local data',async()=>{
+  const a=driveFixture();
+  a.run("SY={drive:'file',ver:8};driveSession={token:'fake',until:Date.now()+60000};S.tasks.x={id:'x',title:'mine'};cur().fixed=[{name:'rent',day:1,amt:100}];setBase(JSON.stringify(S))");
+  const data=a.json('S');
+  data.tasks.x.done=true;
+  data.tasks.x.title='other';
+  data.p[data.cur].fixed[0].done=true;
+  a.reply=()=>({ver:8,data});
+  await a.run('pull()');
+  assert.deepEqual(a.json('[S.tasks.x.title,S.tasks.x.done,cur().fixed[0].done]'),['mine',true,true]);
+});
+test('merge keeps separate fixed payment ticks from two devices',()=>{
+  const a=app();
+  a.run("cur().fixed=[{name:'a',amt:10,day:1},{name:'b',amt:20,day:2}]");
+  const base=a.json('S'),left=clone(base),right=clone(base);
+  left.p[left.cur].fixed[0].done=true;
+  right.p[right.cur].fixed[1].done=true;
+  Object.assign(a.context,{base,left,right});
+  assert.deepEqual(a.json('merge3(base,left,right).p[base.cur].fixed.map(f=>f.done)'),[true,true]);
+});
 test('phone transaction syncs to web, web delTx saves deletion, phone pulls and persists it',async()=>{
   const web=driveFixture();
   const phone=app(undefined,false,{addListener(){},async updateCalendar(){},async driveToken(){return {token:'android'}}});
