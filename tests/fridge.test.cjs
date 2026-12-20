@@ -328,6 +328,17 @@ test('foreground accepts newer offline inbox, keeps drafts and ignores stale res
   assert.equal(reads,3);
   assert.equal(a.run('SY.dirty'),true);
 });
+test('new ledger entries use the local date at opening regardless of the viewed period',()=>{
+  for(const offset of [-1,1])for(const type of ['out','in','plan']){
+    const a=app();
+    a.run("openApp('ledger');movePeriod("+offset+");openSheet();setType('"+type+"')");
+    assert.equal(a.el('fDate').value,a.run('today()'));
+    a.el('fAmt').value='2500';
+    a.run('saveTx()');
+    assert.equal(a.run('S.cur'),a.run('periodOf(today())'));
+    assert.equal(a.run(type==='plan'?'cur().plan[0].date':'cur().tx[0].date'),a.run('today()'));
+  }
+});
 test('widget quick entry opens today with the correct type and leaves edits alone',()=>{
   const listeners={};
   const a=app(undefined,false,{addListener(name,f){listeners[name]=f},async updateCalendar(){}});

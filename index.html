@@ -884,7 +884,7 @@ function openSheet(id){
   $('sTitle').textContent=f?(f.a==='plan'?'예정 지출 수정':'기록 수정'):'기록 추가';
   $('fDel').style.display=f?'block':'none';
   if(f){const t=f.t;setType(t.type,t.cat);setPay(t.pay||'chk');$('fAmt').value=t.amt.toLocaleString('ko-KR');$('fBack').value=t.back?t.back.toLocaleString('ko-KR'):'';$('fDate').value=t.date}
-  else{setType('out');setPay(lastPay);$('fAmt').value='';$('fBack').value='';$('fDate').value=periodOf(today())===S.cur?today():S.cur}
+  else{setType('out');setPay(lastPay);$('fAmt').value='';$('fBack').value='';$('fDate').value=today()}
   fillPurchaseInputs(f?.t);
   hideSug();calcEl='fAmt';setSplit(0);setBackMode('back');showDutch(!!$('fBack').value);calcShow();$('sheet').classList.add('show');
   txDraftBaseline=txDraft();trackAppSheetHistory();
