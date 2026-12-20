@@ -66,7 +66,7 @@ public class LifePlugin extends Plugin {
 
     @Override protected void handleOnNewIntent(Intent intent) {
         String action = intent.getStringExtra("ledgerAction");
-        if ("home".equals(action) || "in".equals(action) || "out".equals(action)) {
+        if ("shopping".equals(action) || "home".equals(action) || "in".equals(action) || "out".equals(action)) {
             intent.removeExtra("ledgerAction");
             JSObject event = new JSObject();
             event.put("action",action);
@@ -81,16 +81,25 @@ public class LifePlugin extends Plugin {
         notifyListeners("openDay", detail, true);
     }
 
+    @PluginMethod public void shoppingChecks(PluginCall call) {
+        try {
+            JSObject result=new JSObject();
+            result.put("checks",ShoppingWidget.collect(getContext(),call.getObject("ack")));
+            call.resolve(result);
+        } catch (Exception error) { call.reject("Shopping widget unavailable"); }
+    }
+
     @PluginMethod public void updateCalendar(PluginCall call) {
         String data = call.getString("events");
         if (data == null) { call.reject("Missing events"); return; }
         try {
-            String ledger = LedgerWidget.project(new org.json.JSONObject(call.getString("ledger","{}"))).toString();
+            String ledger = LedgerWidget.project(new org.json.JSONObject(call.getString("ledger","{}"))).put("shopping",new org.json.JSONArray(call.getString("shopping","[]"))).toString();
             WidgetSync.local(getContext(), data, ledger, call.getString("source",""), call.getString("secret",""),
                 Long.parseLong(call.getString("version","0")), call.getBoolean("dirty",false));
             WidgetSync.schedule(getContext());
             CalendarWidget.refresh(getContext());
             LedgerWidget.refresh(getContext());
+            ShoppingWidget.refresh(getContext());
             call.resolve();
         } catch (Exception e) { call.reject("Widget update failed"); }
     }

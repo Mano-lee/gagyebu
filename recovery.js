@@ -16,7 +16,7 @@ function recoverySummary(raw,reason){
   const data=JSON.parse(raw);
   if(!data?.p)throw Error('Invalid snapshot');
   return {at:Date.now(),reason,transactions:Object.values(data.p).reduce((n,p)=>n+p.tx.length+(p.plan||[]).length,0),
-    tasks:Object.keys(data.tasks||{}).length,recipes:Object.keys(data.recipes||{}).length};
+    shopping:Object.keys(data.shopping||{}).length,tasks:Object.keys(data.tasks||{}).length,recipes:Object.keys(data.recipes||{}).length};
 }
 function recoveryChanges(current,next){
   // Compare IDs across budget periods so moving a transaction is not a deletion.
@@ -24,7 +24,7 @@ function recoveryChanges(current,next){
     if(kind==='ledger')return new Set(Object.values(data.p).flatMap(p=>[...p.tx,...(p.plan||[])].map(t=>String(t.id))));
     return new Set(Object.keys(data[kind]||{}));
   }
-  return [['ledger','가계부'],['recipes','레시피'],['tasks','할 일·일정']].map(([kind,label])=>{
+  return [['ledger','가계부'],['shopping','살 것'],['recipes','레시피'],['tasks','할 일·일정']].map(([kind,label])=>{
     const from=ids(current,kind),to=ids(next,kind);
     const add=[...to].filter(id=>!from.has(id)).length,remove=[...from].filter(id=>!to.has(id)).length;
     return add||remove?label+'  복원 '+add+'건 · 사라짐 '+remove+'건':'';
@@ -81,7 +81,7 @@ async function showRecovery(){
       const r=cursor.value;
       rows.push(`<button class="restore-point" onclick="restoreSnapshot(${Number(cursor.key)})">
         <strong>${new Date(r.at).toLocaleString('ko-KR')} · ${esc(r.reason)}</strong>
-        <span>가계부 ${Number(r.transactions)}건 · 레시피 ${Number(r.recipes)}개 · 할 일·일정 ${Number(r.tasks)}건</span></button>`);
+        <span>가계부 ${Number(r.transactions)}건 · 살 것 ${Number(r.shopping||0)}개 · 레시피 ${Number(r.recipes)}개 · 할 일·일정 ${Number(r.tasks)}건</span></button>`);
       cursor.continue();
     };
     request.onerror=()=>list.textContent='백업 목록을 읽지 못했어요.';
@@ -100,7 +100,7 @@ async function restoreSnapshot(id){
     const changes=recoveryChanges(S,next);
     if(!confirm('선택한 시점으로 세 앱 전체를 복원할까요?\n'+(changes?changes+'\n':'')+
         '수정 내용과 예산 설정도 그때로 돌아가요. 현재 상태는 먼저 백업해요.'+
-        (syncOn()?'\n복원한 기록은 연결된 구글 시트에도 반영됩니다.':'')))return;
+        (syncOn()?'\n복원한 기록은 연결된 클라우드에도 반영됩니다.':'')))return;
     const previous=S,start=START_DAY,version=SY.ver,source=SY.url,original=JSON.stringify(S);
     await queueSnapshot(original,'복원 직전');
     if(busy||S!==previous||version!==SY.ver||source!==SY.url||original!==JSON.stringify(S))

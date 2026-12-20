@@ -103,6 +103,7 @@ async function driveRead(token,id){
   const doc=await response.json();
   if(!Number.isSafeInteger(doc.ver)||doc.ver<=0||!doc.data?.p||doc.data.schemaVersion>6)
     throw Error('Drive 기록 형식을 확인할 수 없어요. 앱 버전을 확인해 주세요.');
+  validateShopping(doc.data.shopping);
   return {...doc,etag:response.headers.get('etag')};
 }
 async function driveCreate(token,data){
@@ -207,7 +208,7 @@ function driveChecks(data){
   return JSON.stringify([tasks,payments]);
 }
 function driveMatches(a,b){
-  return ledgerMatches(a,b)&&driveChecks(a)===driveChecks(b);
+  return ledgerMatches(a,b)&&driveChecks(a)===driveChecks(b)&&JSON.stringify(shoppingItems(a))===JSON.stringify(shoppingItems(b));
 }
 function reconcileDriveChecks(remote){
   // Only copy completion fields for matching items. Never replace unrelated local data.

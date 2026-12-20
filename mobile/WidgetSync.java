@@ -192,12 +192,13 @@ public class WidgetSync extends JobService {
                 if (!reply.has("error") && reply.getJSONObject("data").optInt("schemaVersion",0)<=6 && version > p.getLong("version",0)) {
                     JSONObject data=reply.getJSONObject("data");
                     String events=project(data.getJSONObject("tasks")).toString();
-                    String ledger=LedgerWidget.project(data).toString();
+                    String ledger=LedgerWidget.project(data).put("shopping",ShoppingWidget.project(data.optJSONObject("shopping"))).toString();
                     String envelope=new JSONObject().put("token",token).put("reply",reply).toString();
                     byte[] encrypted=seal(envelope).getBytes(StandardCharsets.UTF_8);
                     if (accept(p,token,revision,version,events,ledger,inbox(this),encrypted)) {
                         CalendarWidget.refresh(this);
                         LedgerWidget.refresh(this);
+                        ShoppingWidget.refresh(this);
                     }
                 }
             } catch (Exception unavailable) {

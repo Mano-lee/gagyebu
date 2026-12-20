@@ -64,20 +64,22 @@ function commitAppRoute(route){
 }
 function normalizeAppRoute(id,section=''){
   if(id==='tasks')return {id,section:['today','calendar','dday','inbox','done'].includes(section)?section:'today'};
-  if(id==='ledger')return {id,section:['home','list','stats','set'].includes(section)?section:'home'};
+  if(id==='ledger')return {id,section:['home','list','shopping','stats','set'].includes(section)?section:'home'};
   if(id==='recipes')return {id,section:section==='favorites'||/^[a-zA-Z0-9_-]+$/.test(section)&&Object.hasOwn(S.recipes||{},section)?section:'all'};
   return {id:id==='settings'?'settings':'platform',section:''};
 }
 function currentAppSheet(){
+  if($('shoppingSheet').classList.contains('show'))return {kind:'shopping',id:shopEdit};
   if($('taskSheet').classList.contains('show'))return {kind:'task',id:taskEditId,date:$('tkDate').value};
   if($('recipeSheet').classList.contains('show'))return {kind:'recipe',id:recipeEditId};
-  if($('sheet').classList.contains('show'))return {kind:'transaction',id:editId,planId:fromPlan,period:S.cur};
+  if($('sheet').classList.contains('show'))return {kind:'transaction',shopId:shopPurchase,id:editId,planId:fromPlan,period:S.cur};
   if($('fxSheet').classList.contains('show'))return {kind:'fixed',index:editFx,period:S.cur,item:editFx===null?null:JSON.stringify(cur().fixed[editFx])};
   return null;
 }
 function closeAppSheet(force=false,fromHistory=false){
   const dialog=currentAppSheet();
   if(!dialog)return true;
+  if(dialog.kind==='shopping')return closeShopping(force,fromHistory);
   if(dialog.kind==='task')return closeTaskSheet(force,fromHistory);
   if(dialog.kind==='recipe')return closeRecipeSheet(force,fromHistory);
   if(dialog.kind==='transaction')return closeSheet(force,fromHistory);
@@ -98,6 +100,14 @@ function leaveAppSheetHistory(){
   if(appSheetFromState(window.history.state)&&!sheetHistoryBackPending){sheetHistoryBackPending=true;window.history.back()}
 }
 function restoreAppSheetHistory(dialog){
+  if(dialog.kind==='shopping'){
+    if(dialog.id&&!S.shopping?.[dialog.id])return leaveAppSheetHistory();
+    return openShopping(dialog.id);
+  }
+  if(dialog.shopId){
+    if(!S.shopping?.[dialog.shopId]||shoppingTx(dialog.shopId))return leaveAppSheetHistory();
+    return shoppingExpense(dialog.shopId);
+  }
   if(dialog.kind==='task'){
     if(dialog.id&&!Object.hasOwn(S.tasks||{},dialog.id)){leaveAppSheetHistory();return}
     openTaskSheet(dialog.id||null,dialog.date||'');return;
@@ -166,6 +176,7 @@ function updatePlatformShell(){
   $('ledgerHeader').hidden=!ledger;
   $('recipeHeader').hidden=!recipes;
   $('taskHeader').hidden=!tasks;
+  $('addRecord').setAttribute('aria-label',ledger&&tab==='shopping'?'품목 추가':'기록 추가');
   $('ledgerNav').hidden=!ledger;
   $('recipeNav').hidden=!recipes;
   $('taskNav').hidden=!tasks;

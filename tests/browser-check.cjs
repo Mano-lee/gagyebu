@@ -12,7 +12,7 @@ const browserPath=process.env.BROWSER_PATH||[
   '/usr/bin/google-chrome','/usr/bin/chromium'
 ].find(p=>fs.existsSync(p));
 if(!browserPath)throw new Error('Set BROWSER_PATH to an installed Chromium browser.');
-const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','drive.js','recovery.js','holidays.js','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
+const allowed=new Set(['index.html','shared-data.js','platform.js','platform.css','recipes.js','recipes.css','recipe-collection.js','drive.js','recovery.js','holidays.js','shopping.js','shopping.css','tasks.js','tasks.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','app-icon.svg','app-icon-192.png','app-icon-512.png','apple-touch-icon.png','favicon-32.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
@@ -558,6 +558,24 @@ let browser,socket,profile;
   await waitFor(()=>evaluate("document.querySelector('.restore-point')?.textContent.includes('복원 직전')"),'safe restore point');
   await evaluate("document.querySelector('.restore-point').click()");
   await waitFor(()=>evaluate(`!S.tasks['${eventId}']&&activeApp==='platform'`),'undo restore');
+  console.log('Checking offline shopping, wishlist, completion and expense entry.');
+  await evaluate("openApp('ledger');$('t-shopping').click();$('addRecord').click();$('shopName').value='우유';$('shopQty').value='두 팩';$('shopPrice').value='5400';$('shopStore').value='동네 마트';document.querySelector('#shoppingSheet form').requestSubmit()");
+  await waitFor(()=>evaluate("!!document.querySelector('.buy-row')&&!sheetHistoryBackPending"),'shopping saved');
+  await evaluate("openShopping();$('shopKind').value='wish';$('shopName').value='무선 헤드폰';$('shopPrice').value='120000';saveShopping()");
+  await waitFor(()=>evaluate("!sheetHistoryBackPending"),'wish saved');
+  assert.equal(await evaluate("document.querySelector('.buy-summary strong').textContent"),'125,400원');
+  for(const width of [320,390,1280]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<960});
+    assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'shopping fits '+width);
+    if(width===390){
+      const shot=await send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(out,'shopping.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  await evaluate("document.querySelector('.buy-check').click();document.querySelector('.buy-money button').click()");
+  assert.equal(await evaluate("$('fPurchaseItem').value"),'우유');
+  await evaluate("$('fAmt').value='5300';saveTx()");
+  await waitFor(()=>evaluate("!sheetHistoryBackPending&&!!shoppingTx(shoppingItems().find(i=>i.done).id)"),'linked expense');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: ledger and recipes regression checks; tasks with calendar, undated notes, timed events, importance, search, completion/undo, save/edit/delete, native Back, mobile/desktop layouts, shared backup and offline persistence.');
   console.log('Screenshots: .qa-preview/platform-mobile.png, .qa-preview/platform-desktop.png');

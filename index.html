@@ -242,6 +242,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <link rel="stylesheet" href="platform.css">
 <link rel="stylesheet" href="recipes.css">
 <link rel="stylesheet" href="tasks.css">
+<link rel="stylesheet" href="shopping.css">
 </head>
 <body class="platform-mode">
 <div id="releaseNotice" role="status" hidden><span id="releaseText"></span><div><button id="installRelease" hidden onclick="installReleaseNow()">지금 업데이트</button><button onclick="$('releaseNotice').hidden=true">나중에</button></div></div>
@@ -284,10 +285,11 @@ nav button.on{color:var(--accent);font-weight:700}
 <header id="recipeHeader" hidden><h2 class="app-side-title">레시피</h2><p class="app-side-help">다시 만들고 싶은 요리,<br>나만의 레시피 보관함에 담아요.</p></header>
 <header id="taskHeader" hidden><h2 class="app-side-title">할 일·일정</h2><p class="app-side-help">잊고 싶지 않은 작은 일부터,<br>소중한 약속까지 챙겨요.</p></header>
 <div class="sy app-sync" id="syncSt"></div>
-<button id="addRecord" class="fab" onclick="activeApp==='tasks'?openTaskSheet():activeApp==='recipes'?openRecipeSheet():openSheet()" aria-label="기록 추가">+<span class="fabt"> 기록 추가</span></button>
+<button id="addRecord" class="fab" onclick="activeApp==='tasks'?openTaskSheet():activeApp==='recipes'?openRecipeSheet():tab==='shopping'?openShopping():openSheet()" aria-label="기록 추가">+<span class="fabt"> 기록 추가</span></button>
 <nav id="ledgerNav" aria-label="가계부 메뉴">
   <button id="t-home" onclick="go('home')">요약</button>
   <button id="t-list" onclick="go('list')">내역</button>
+  <button id="t-shopping" onclick="go('shopping')">살 것</button>
   <button id="t-stats" onclick="go('stats')">통계·요약</button>
   <button id="t-set" onclick="go('set')">가계부 설정</button>
 </nav>
@@ -307,6 +309,20 @@ nav button.on{color:var(--accent);font-weight:700}
 <main id="view"></main>
 
 <!-- 지출/수입 추가·수정 창 -->
+<div class="sheet" id="shoppingSheet" role="dialog" aria-modal="true" aria-labelledby="shopTitle" onclick="if(event.target===this)closeShopping()">
+  <form class="panel" onsubmit="event.preventDefault();saveShopping()">
+    <h3 class="st" id="shopTitle">살 것 추가</h3>
+    <label for="shopName">품목</label><input id="shopName" required maxlength="100" placeholder="예: 우유" autocomplete="off">
+    <label for="shopKind">목록</label><select id="shopKind"><option value="need">필수 구매</option><option value="wish">위시리스트</option></select>
+    <label for="shopQty">수량 · 규격</label><input id="shopQty" maxlength="40" placeholder="예: 1L 두 팩">
+    <label for="shopPrice">예상 금액 (전체 수량 합계)</label><input id="shopPrice" inputmode="numeric" placeholder="선택 · 원" maxlength="15">
+    <label for="shopStore">구매처</label><input id="shopStore" list="shopStores" maxlength="60" placeholder="예: 동네 마트"><datalist id="shopStores"></datalist>
+    <label for="shopNote">메모</label><input id="shopNote" maxlength="300" placeholder="브랜드, 색상 등">
+    <button class="btn" type="submit">저장</button>
+    <button type="button" class="btn ghost" onclick="closeShopping()">닫기</button>
+    <button type="button" class="btn danger" id="shopDelete" onclick="deleteShopping()">품목 삭제</button>
+  </form>
+</div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()">
   <div class="panel">
     <h3 class="st" id="sTitle">기록 추가</h3>
@@ -401,6 +417,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <script src="holidays.js"></script>
 <script src="recovery.js"></script>
 <script src="drive.js?v=13"></script>
+<script src="shopping.js"></script>
 <script src="tasks.js"></script>
 <script src="recipe-collection.js"></script>
 <script src="recipes.js"></script>
@@ -548,10 +565,10 @@ function render(){
   $('pCreditSpent').textContent=won(c.cardSpent);
   $('pPlanned').textContent=c.planned?`지출 예정 ${won(c.planned)}`:'';
   const t=wide.matches&&tab==='list'?'home':tab;
-  ['home','list','stats','set'].forEach(x=>{$('t-'+x).classList.toggle('on',activeApp==='ledger'&&x===t);$('t-'+x).setAttribute('aria-current',activeApp==='ledger'&&x===t?'page':'false')});
+  ['home','list','shopping','stats','set'].forEach(x=>{$('t-'+x).classList.toggle('on',activeApp==='ledger'&&x===t);$('t-'+x).setAttribute('aria-current',activeApp==='ledger'&&x===t?'page':'false')});
   $('ledgerHeader').classList.toggle('ledger-stats-header',activeApp==='ledger'&&t==='stats');
   updatePlatformShell();
-  $('view').innerHTML=activeApp==='platform'?platformPage():activeApp==='settings'?sharedSettings():activeApp==='tasks'?taskPage():activeApp==='recipes'?recipePage():t==='set'?settings(m):t==='list'?list(m):t==='stats'?ledgerStats(m,c)
+  $('view').innerHTML=activeApp==='platform'?platformPage():activeApp==='settings'?sharedSettings():activeApp==='tasks'?taskPage():activeApp==='recipes'?recipePage():t==='shopping'?shoppingPage():t==='set'?settings(m):t==='list'?list(m):t==='stats'?ledgerStats(m,c)
     :wide.matches?`<div class="cols"><div>${home(m,c)}</div><div>${list(m)}</div></div>`:home(m,c);
 }
 
@@ -803,7 +820,7 @@ function sharedSettings(){
   ${lifeAndroid?`<div class="card"><h2>앱 업데이트</h2><p id="updateStatus" class="muted">${esc(updateMessage)}</p><button class="btn ghost" onclick="checkRelease(true)">새 버전 확인</button></div>`:''}
   ${recoveryCard()}
   <div class="card"><h2>가계부·레시피·할 일·일정 백업</h2>
-  <p class="muted" style="margin-bottom:6px">지출과 수입, 레시피와 사진, 할 일·일정·메모를 함께 저장하고 불러와요.</p>
+  <p class="muted" style="margin-bottom:6px">지출과 수입, 살 것 목록, 레시피와 사진, 할 일·일정·메모를 함께 저장하고 불러와요.</p>
   <p class="muted" style="margin-bottom:6px">${syncOn()?'연결한 계정에도 저장돼요. 그래도 가끔 백업 파일을 받아두면 더 안전해요.'
     :'기록은 이 기기의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 백업해 두세요.'}</p>
   <button class="btn ghost" onclick="exportData()">백업 파일 저장</button>
@@ -878,9 +895,11 @@ function fillPurchaseInputs(t){
   $('fOriginal').textContent=original?`기존 기록: ${original}`:'';
 }
 function openSheet(id){
+  shopPurchase=null;
   txPreviousFocus=document.activeElement;
   editId=id||null;fromPlan=null;const f=editId?findTx(editId):null;
   if(editId&&!f)return;
+  $('sIn').hidden=$('sPlan').hidden=false;
   $('sTitle').textContent=f?(f.a==='plan'?'예정 지출 수정':'기록 수정'):'기록 추가';
   $('fDel').style.display=f?'block':'none';
   if(f){const t=f.t;setType(t.type,t.cat);setPay(t.pay||'chk');$('fAmt').value=t.amt.toLocaleString('ko-KR');$('fBack').value=t.back?t.back.toLocaleString('ko-KR'):'';$('fDate').value=t.date}
@@ -917,8 +936,11 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
   const memo=$('fMemo').value.trim();
   const date=$('fDate').value||today(),k=periodOf(date);
   const edited=editId&&findTx(editId),planned=fromPlan&&findTx(fromPlan);
+  if(shopPurchase&&(fType!=='out'||shoppingTx(shopPurchase)||!S.shopping?.[shopPurchase]))return alert('구매 목록에서는 새 지출로만 등록할 수 있어요.');
   const old=edited?.t;
   const rec={...old,id:editId||newTxId(),type:fType,amt,cat:fCat,memo,date};
+  if(shopPurchase)rec.shoppingId=shopPurchase;
+  if(fType!=='out')delete rec.shoppingId;
   delete rec.pay;delete rec.back;
   if(fType==='in'){delete rec.purchaseItem;delete rec.purchasePlace}
   else{
@@ -1096,7 +1118,9 @@ async function push(force,now){
   else if(SY.dirty&&n!==seq)push()}
 
 // 시트 버전이 이 기기가 알던 것과 다를 때
-function resolve(c){const rs=JSON.stringify(c.data),B=getBase();
+function resolve(c){
+  try{validateShopping(c.data?.shopping)}catch{setSync('err');return}
+  const rs=JSON.stringify(c.data),B=getBase();
   // 1) 응답을 못 받았을 뿐 시트에 있는 건 이 기기가 보낸 내용 → 버전만 맞추고 남은 변경이 있으면 이어서 보냄
   if((SY.sent||[]).includes(hash(rs))){SY.ver=c.ver;SY.sent=[];setBase(rs);
     if(JSON.stringify(S)===rs){SY.dirty=false;saveSY();stamp()}else{saveSY();push()}return}
@@ -1112,7 +1136,8 @@ function resolve(c){const rs=JSON.stringify(c.data),B=getBase();
 // 기록은 id별로, 나머지 설정은 항목별로: 한쪽만 바꿨으면 바꾼 쪽, 둘 다 바꿨으면 이 기기 쪽
 function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pick=(b,l,r)=>eq(l,b)?r:l,out={p:{}};
   try{if(typeof B==='string')B=JSON.parse(B)}catch(e){return null}
-  for(const k of new Set([...Object.keys(L),...Object.keys(R)]))if(k!=='p'&&k!=='foods'&&k!=='recipes'&&k!=='tasks'){const v=k==='cur'?L.cur:pick(B[k],L[k],R[k]);if(v!==undefined)out[k]=v}
+  for(const k of new Set([...Object.keys(L),...Object.keys(R)]))if(k!=='p'&&k!=='foods'&&k!=='recipes'&&k!=='tasks'&&k!=='shopping'){const v=k==='cur'?L.cur:pick(B[k],L[k],R[k]);if(v!==undefined)out[k]=v}
+  if(B.shopping||L.shopping||R.shopping)out.shopping=mergeRecords(B.shopping,L.shopping,R.shopping);
   out.foods=mergeRecords(B.foods,L.foods,R.foods);out.recipes=mergeRecords(B.recipes,L.recipes,R.recipes);out.tasks=mergeTaskRecords(B.tasks,L.tasks,R.tasks);out.schemaVersion=6;
   for(const food of Object.values(out.foods))delete food.openedAt;
   for(const k of new Set([...Object.keys(L.p),...Object.keys(R.p)])){const b=B.p&&B.p[k]||{},l=L.p[k],r=R.p[k],m={};
@@ -1185,7 +1210,7 @@ async function connectSync(){
   try{j=await api()}catch(e){SY={};setSync('');
     return alert(e.message==='auth'?'비밀번호가 맞지 않아요. Apps Script의 SECRET 값과 같은지 확인해 주세요.'
       :'연결하지 못했어요. URL과 배포 설정(액세스 권한: 모든 사용자)을 확인해 주세요.')}
-  const hasLocal=Object.values(S.p).some(m=>m.tx.length||m.start!==null)||Object.keys(S.foods||{}).length>0||recipeItems().length>0||taskItems().length>0;
+  const hasLocal=Object.values(S.p).some(m=>m.tx.length||m.start!==null)||Object.keys(S.foods||{}).length>0||shoppingItems().length>0||recipeItems().length>0||taskItems().length>0;
   if(j.data&&(!hasLocal||confirm('시트에 이미 기록이 있어요.\n\n[확인] 시트 기록 불러오기\n[취소] 이 기기 기록으로 시트 덮어쓰기')))adopt(j);
   else{SY.ver=j.ver;SY.dirty=true;seq++;saveSY();await push(true)}
   render()}
@@ -1213,7 +1238,8 @@ function updateHomeCalendar(){
   const events=JSON.stringify(taskItems().filter(t=>t.date).map(t=>[t.date,taskEndDate(t),!!t.done,t.title,t.time||'']));
   const source=syncOn()&&SY.ver?SY.url:'';
   const ledger=JSON.stringify({day:dayOf(S),cardDay:cardDay(),p:S.p},['day','cardDay','p',...Object.keys(S.p),'start','fixed','tx','plan','date','amt','back','type','pay']);
-  const state={events,ledger,source,secret:source?(SY.drive||SY.key):'',version:String(SY.ver||0),dirty:!!SY.dirty};
+  const shopping=JSON.stringify(shoppingItems().filter(i=>!i.done).map(i=>[i.id,i.name,i.qty,i.price,i.wish]));
+  const state={events,ledger,shopping,source,secret:source?(SY.drive||SY.key):'',version:String(SY.ver||0),dirty:!!SY.dirty};
   if(lastWidgetData&&Object.keys(state).every(k=>state[k]===lastWidgetData[k]))return;
   lastWidgetData=state;
   lifeAndroid.updateCalendar(state).catch(()=>{
@@ -1229,6 +1255,7 @@ lifeAndroid?.addListener('openDay',({day})=>{
 });
 lifeAndroid?.addListener('openLedger',({action})=>{
   if(currentAppSheet()||sheetHistoryBackPending){alert('입력 중인 기록을 먼저 저장하거나 닫아 주세요.');return}
+  if(action==='shopping'){openApp('ledger','shopping');return}
   S.cur=periodOf(today());selDay=selCat=null;openApp('ledger','home');
   if(action==='in'||action==='out'){openSheet();setType(action);txDraftBaseline=txDraft()}
 });
@@ -1240,9 +1267,17 @@ if(typeof setInterval==='function'){
 }
 window.addEventListener('focus',refreshDriveWhenActive);
 if(recipeCollectionPending){recipeCollectionPending=false;save()}
-if(syncOn()){setSync('');pull()}
+function resumeData(){
+  if(lifeAndroid?.shoppingChecks)return importShoppingChecks().then(async missing=>{
+    await requestDriveSync();
+    if(missing)await importShoppingChecks();
+  });
+  return requestDriveSync();
+}
+if(syncOn())setSync('');
+resumeData();
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();if(!connectingDrive)requestDriveSync();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();if(!connectingDrive)resumeData();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
 window.addEventListener('online',pull);
 if(!lifeAndroid&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

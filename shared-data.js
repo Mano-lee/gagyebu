@@ -5,6 +5,7 @@ function prepareSharedData(data){
   if(!data||typeof data!=='object'||!data.p||Array.isArray(data.p)||typeof data.p!=='object')throw new Error('invalid-data');
   for(const p of Object.values(data.p))if(!p||!Array.isArray(p.tx)||!Array.isArray(p.fixed))throw new Error('invalid-data');
   if(data.foods!==undefined&&(!data.foods||Array.isArray(data.foods)||typeof data.foods!=='object'))throw new Error('invalid-foods');
+  validateShopping(data.shopping);
   const foods={};
   for(const [id,f] of Object.entries(data.foods||{})){
     if(!f||f.id!==id||!/^[a-zA-Z0-9_-]+$/.test(id)||['__proto__','constructor','prototype'].includes(id)||typeof f.name!=='string'||!legacyStores.has(f.store)||!legacyStates.has(f.status)||!Number.isFinite(f.quantity)||f.quantity<=0)throw new Error('invalid-food');

@@ -36,6 +36,7 @@ function app(initial,includeCollection=false,life=null){
   vm.runInContext(recipes,context,{filename:'recipes.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'recovery.js'),'utf8'),context,{filename:'recovery.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'drive.js'),'utf8'),context,{filename:'drive.js'});
+  vm.runInContext(fs.readFileSync(path.join(root,'shopping.js'),'utf8'),context,{filename:'shopping.js'});
   vm.runInContext(sharedData,context,{filename:'shared-data.js'});
   vm.runInContext(platform,context,{filename:'platform.js'});
   if(life)context.window.Capacitor={Plugins:{Life:life}};
@@ -338,6 +339,53 @@ test('new ledger entries use the local date at opening regardless of the viewed 
     assert.equal(a.run('S.cur'),a.run('periodOf(today())'));
     assert.equal(a.run(type==='plan'?'cur().plan[0].date':'cur().tx[0].date'),a.run('today()'));
   }
+});
+test('shopping stays outside budgets until one explicit purchase, supports edits and repeat',()=>{
+  const a=app();
+  a.run("go('shopping');openShopping();$('shopName').value='우유';$('shopPrice').value='5,400';$('shopStore').value='마트';$('shopQty').value='2팩';saveShopping()");
+  assert.match(a.run('shoppingPage()'),/5,400원/);
+  a.run('var firstBuy=shoppingItems()[0].id;toggleShopping(firstBuy)');
+  assert.equal(a.run('driveRows(S).length'),0);
+  a.run('shoppingExpense(firstBuy)');
+  assert.equal(a.el('fPurchaseItem').value,'우유');
+  assert.equal(a.el('fPurchasePlace').value,'마트');
+  a.run("closeSheet(true);shoppingExpense(firstBuy);$('fAmt').value='5200';saveTx();shoppingExpense(firstBuy);saveTx()");
+  assert.equal(a.run('driveRows(S).length'),1);
+  assert.equal(a.run('shoppingTx(firstBuy).amt'),5200);
+  a.run("repeatShopping(firstBuy);openShopping(shoppingItems().find(x=>!x.done).id);$('shopKind').value='wish';saveShopping()");
+  assert.equal(a.run('shoppingItems(load()).length'),2);
+  assert.equal(a.run('shoppingItems().filter(i=>i.wish&&!i.done).length'),1);
+  a.run('openShopping(firstBuy);deleteShopping()');
+  assert.equal(a.run('driveRows(S).length'),1);
+});
+test('shopping validation, escaping, draft protection and independent edits',()=>{
+  const a=app();
+  a.run("go('shopping');openShopping();$('shopName').value='<svg onload=alert(1)>'");
+  a.context.confirm=()=>false;
+  assert.equal(a.run('closeShopping()'),false);
+  a.run('saveShopping()');
+  assert.doesNotMatch(a.run('shoppingPage()'),/<svg/);
+  assert.throws(()=>a.run("prepareLedgerData({p:{},shopping:{bad:{}}})"));
+  const base=a.json('S'),left=clone(base),right=clone(base);
+  const id=Object.keys(base.shopping)[0];
+  left.shopping[id].place='A';right.shopping[id].done=true;
+  Object.assign(a.context,{base,left,right});
+  const merged=a.json('merge3(base,left,right)').shopping[id];
+  assert.equal(merged.place,'A');assert.equal(merged.done,true);
+});
+test('widget applies pending shopping check without creating an expense',async()=>{
+  const a=app();
+  a.run("openShopping();$('shopName').value='달걀';saveShopping()");
+  const id=a.run('shoppingItems()[0].id');
+  let ack;
+  const b=app(a.json('S'),false,{addListener(){},async updateCalendar(){},async shoppingChecks(args){
+    if(args.ack)ack=args.ack;
+    return {checks:{[id]:12345}};
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ack[id],12345);
+  assert.equal(b.run('shoppingItems(load())[0].done'),true);
+  assert.equal(b.run('driveRows(S).length'),0);
 });
 test('widget quick entry opens today with the correct type and leaves edits alone',()=>{
   const listeners={};

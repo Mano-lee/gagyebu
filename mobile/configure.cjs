@@ -8,7 +8,7 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'LedgerWidget', 'WidgetSync']) {
+for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'LedgerWidget', 'ShoppingWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
@@ -66,3 +66,11 @@ if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name="
     </application>`);
 write('res/xml/ledger_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replaceAll('calendar_widget','ledger_widget'));
 require('./ledger-layout.cjs')(write);
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".ShoppingWidget"'))
+  edit(main+'AndroidManifest.xml','</application>',`<receiver android:name=".ShoppingWidget" android:exported="false" android:label="내 생활 살 것">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shopping_widget_info"/>
+        </receiver>
+    </application>`);
+write('res/xml/shopping_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replaceAll('calendar_widget','shopping_widget'));
+require('./shopping-layout.cjs')(write);
