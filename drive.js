@@ -5,29 +5,56 @@ const driveName='my-life-v1.json';
 const driveRoot='https://www.googleapis.com/drive/v3/files';
 const driveUpload='https://www.googleapis.com/upload/drive/v3/files';
 let driveSession=null,googleLoader,connectingDrive=false;
-// sessionStorage holds only a tab identifier. Worker termination also ends this cache.
-function webDriveCache(action){
+// Only a non-exportable wrapping key lives in IndexedDB. The encrypted
+// short-lived access token belongs to this tab and the linked Drive file.
+const driveTabKey='my-life-drive-session-v2';
+async function driveWrappingKey(){
+  const candidate=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('my-life-web-auth',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+    open.onerror=open.onblocked=()=>reject(Error('Session storage unavailable'));
+    open.onsuccess=()=>{
+      const db=open.result;
+      const tx=db.transaction('keys','readwrite'),store=tx.objectStore('keys');
+      const get=store.get('drive');
+      get.onsuccess=()=>{if(!get.result)store.add(candidate,'drive')};
+      tx.oncomplete=()=>resolve(get.result||candidate);
+      tx.onabort=()=>reject(tx.error);
+      db.close();
+    };
+  });
+}
+let cacheGeneration=0;
+async function webDriveCache(action){
+  if(lifeAndroid||!SY.drive)return null;
+  const file=SY.drive,session=driveSession;
+  const generation=action==='read'?cacheGeneration:++cacheGeneration;
   try{
-    if(lifeAndroid||!SY.drive||!navigator.serviceWorker?.controller)return Promise.resolve(null);
-    const keyName='my-life-drive-tab';
-    let key=sessionStorage.getItem(keyName);
-    if(action==='save'&&!key){
-      key=crypto.randomUUID();
-      sessionStorage.setItem(keyName,key);
+    sessionStorage.removeItem('my-life-drive-tab');
+    if(action==='clear'){sessionStorage.removeItem(driveTabKey);return null}
+    const saving=action==='save';
+    const entry=saving?session:JSON.parse(sessionStorage.getItem(driveTabKey));
+    if(!(entry?.until>Date.now())||entry.until>Date.now()+3600000){
+      sessionStorage.removeItem(driveTabKey);return null;
     }
-    if(action==='clear')sessionStorage.removeItem(keyName);
-    if(!key)return Promise.resolve(null);
-    return new Promise(resolve=>{
-      const channel=new MessageChannel();
-      const finish=value=>{clearTimeout(timer);channel.port1.close();resolve(value)};
-      const timer=setTimeout(()=>finish(null),750);
-      channel.port1.onmessage=e=>finish(e.data);
-      try{
-        navigator.serviceWorker.controller.postMessage({type:'life-drive-session',key,action,file:SY.drive,
-          ...(action==='save'?driveSession:{})},[channel.port2]);
-      }catch{finish(null)}
-    });
-  }catch{return Promise.resolve(null)}
+    const key=await nativeDriveResult(driveWrappingKey(),2500);
+    const encoder=new TextEncoder();
+    const iv=saving?crypto.getRandomValues(new Uint8Array(12)):new Uint8Array(entry.iv);
+    const algorithm={name:'AES-GCM',iv,additionalData:encoder.encode(JSON.stringify([driveClient,file,entry.until]))};
+    if(saving){
+      const bytes=await crypto.subtle.encrypt(algorithm,key,encoder.encode(entry.token));
+      if(generation===cacheGeneration&&file===SY.drive&&session===driveSession)
+        sessionStorage.setItem(driveTabKey,JSON.stringify({until:entry.until,iv:[...iv],data:[...new Uint8Array(bytes)]}));
+      return null;
+    }
+    const bytes=await crypto.subtle.decrypt(algorithm,key,new Uint8Array(entry.data));
+    if(generation!==cacheGeneration||file!==SY.drive||entry.until<=Date.now())return null;
+    return {token:new TextDecoder().decode(bytes),until:entry.until};
+  }catch{
+    try{if(generation===cacheGeneration)sessionStorage.removeItem(driveTabKey)}catch{}
+    return null;
+  }
 }
 function clearDriveSession(){
   driveSession=null;
@@ -53,7 +80,7 @@ async function restoreWebDrive(){
     if(SY!==session)return true;
     driveSession={token:auth.token,until:auth.until};
     autoLoginTried=false;
-    webDriveCache('save');
+    if(!cached)await webDriveCache('save');
   }catch{
     clearDriveSession();
   }finally{
@@ -127,7 +154,7 @@ async function webDriveToken(prompt){
   });
   const seconds=Number(result.expires_in);
   if(!Number.isFinite(seconds)||seconds<=60)throw Error('Google 인증이 만료됐어요.');
-  return {token:result.access_token,until:Date.now()+(seconds-60)*1000};
+  return {token:result.access_token,until:Date.now()+Math.min(seconds-60,3600)*1000};
 }
 async function driveError(response,stage){
   let error;
@@ -255,9 +282,9 @@ async function connectDrive(){
     if(SY!==previous&&SY.drive&&!previous.drive)SY=previous;
     alert(e.message||'Drive 연결을 완료하지 못했어요.');
   }finally{
-    connectingDrive=false;
     if(!SY.drive)driveSession=null;
-    else if(!lifeAndroid&&driveSession)webDriveCache('save');
+    else if(!lifeAndroid&&driveSession)await webDriveCache('save');
+    connectingDrive=false;
     updateDrivePrompt();
     finishDriveSync();
   }

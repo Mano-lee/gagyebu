@@ -585,13 +585,32 @@ let browser,socket,profile;
       ? Promise.resolve(new Response(JSON.stringify({ver:100,data:JSON.parse(localStorage.getItem('my-gagyebu-v2'))})))
       : originalFetch(url,opts);`});
   await evaluate(`SY={drive:'qa',url:'drive:qa',ver:100};saveSY();
-    driveSession={token:'qa-only-fake-bearer',until:Date.now()+60000};webDriveCache('save')`);
+    window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken(){
+      opts.callback({scope:opts.scope,access_token:'qa-only-fake-bearer',expires_in:3600});
+    }})}}};
+    window.fetch=async()=>new Response(JSON.stringify({ver:100,data:S}));
+    connectDrive()`);
+  await waitFor(()=>evaluate("syncState==='ok'&&!connectingDrive&&!busy"),'synthetic Google authorization');
   assert.equal(await evaluate("JSON.stringify([localStorage,sessionStorage]).includes('qa-only-fake-bearer')"),false);
-  await send('Page.reload');
+  assert.equal(await evaluate("!!sessionStorage.getItem(driveTabKey)"),true);
+  await send('ServiceWorker.enable');
+  await send('ServiceWorker.stopAllWorkers');
+  await send('Page.reload',{ignoreCache:true});
   await waitFor(()=>evaluate("typeof SY!=='undefined' && SY.drive==='qa' && syncState==='ok' && driveSession?.token==='qa-only-fake-bearer'"),'web login after reload');
   assert.equal(await evaluate("$('driveLoginNotice').hidden"),true);
+  assert.equal(await evaluate(`(async()=>{
+    const saved=sessionStorage.getItem(driveTabKey);
+    SY.drive='different-file';
+    const wrong=await webDriveCache('read');
+    SY.drive='qa';
+    const expired=JSON.parse(saved);expired.until=Date.now()-1000;
+    sessionStorage.setItem(driveTabKey,JSON.stringify(expired));
+    const stale=await webDriveCache('read');
+    sessionStorage.setItem(driveTabKey,saved);
+    return !wrong&&!stale;
+  })()`),true);
   await evaluate("window.confirm=()=>true;disconnect()");
-  assert.equal(await evaluate("sessionStorage.getItem('my-life-drive-tab')"),null);
+  assert.equal(await evaluate("sessionStorage.getItem(driveTabKey)"),null);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: ledger and recipes regression checks; tasks with calendar, undated notes, timed events, importance, search, completion/undo, save/edit/delete, native Back, mobile/desktop layouts, shared backup and offline persistence.');
   console.log('Screenshots: .qa-preview/platform-mobile.png, .qa-preview/platform-desktop.png');
