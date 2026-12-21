@@ -118,6 +118,43 @@ test('Drive migration reads the sheet, writes only to appDataFolder and never sa
   assert.equal(a.run('SY.dirty'),true);
   assert.equal(a.run('syncState'),'err');
 });
+test('linked web session tries prompt none only once on failure and leaves drafts intact',async()=>{
+  const a=driveFixture(),prompts=[];
+  a.context.document.visibilityState='visible';
+  a.context.window.google.accounts.oauth2.initTokenClient=opts=>({requestAccessToken({prompt}){
+    prompts.push(prompt);
+    opts.error_callback({type:'popup_failed_to_open'});
+  }});
+  await a.run('restoreWebDrive()');
+  assert.deepEqual(prompts,[]);
+  a.run("SY={url:'drive:file',drive:'file',ver:7,dirty:true}");
+  await a.run('resumeData()');
+  await a.run('refreshDriveWhenActive()');
+  await a.run('resumeData()');
+  assert.deepEqual(prompts,['none']);
+  assert.equal(a.run('SY.dirty'),true);
+  assert.equal(a.el('driveLoginNotice').hidden,false);
+  assert.equal(a.calls.length,0);
+  assert.deepEqual(a.alerts,[]);
+  await a.run('connectDrive()');
+  assert.deepEqual(prompts,['none','select_account']);
+});
+test('silent sign-in reads only the linked file and rejects an inaccessible account',async()=>{
+  const a=driveFixture();
+  a.run("SY={drive:'linked',url:'drive:linked',ver:4,dirty:true}");
+  let reads=0;
+  a.context.fetch=async(url,options)=>{
+    reads++;
+    assert.match(url,/files\/linked\?alt=media$/);
+    assert.equal(options.method,undefined);
+    return {ok:false,status:404,json:async()=>({})};
+  };
+  await a.run('resumeData()');
+  assert.equal(reads,1);
+  assert.equal(a.run('driveSession'),null);
+  assert.equal(a.el('driveLoginNotice').hidden,false);
+  assert.equal(a.run('SY.dirty'),true);
+});
 test('phone checks flow to a visible desktop and expired sessions show login without losing edits',async()=>{
   const web=driveFixture();
   const phone=app(undefined,false,{addListener(){},async updateCalendar(){},async driveToken(){return {token:'android'}}});
@@ -136,12 +173,11 @@ test('phone checks flow to a visible desktop and expired sessions show login wit
   await phone.run('push()');
   assert.equal(phone.run('SY.dirty'),false);
   await web.run('refreshDriveWhenActive()');
-  assert.equal(web.el('driveLoginNotice').hidden,false);
-  web.run("driveSession={token:'fake',until:Date.now()+60000}");
-  await web.run('refreshDriveWhenActive()');
+  assert.equal(web.run('driveSession.token'),'fake-bearer');
   assert.equal(web.el('driveLoginNotice').hidden,true);
   assert.deepEqual(web.json('[S.tasks.test.done,cur().fixed[0].done,cur().cardDone]'),[true,true,true]);
   assert.equal(web.run('driveDetails()'),phone.run('driveDetails()'));
+  web.context.window.google.accounts.oauth2.initTokenClient=opts=>({requestAccessToken(){opts.error_callback()}});
   web.run("driveSession=null;toggleTask('test')");
   await web.run('refreshDriveWhenActive()');
   assert.equal(web.run('SY.dirty'),true);

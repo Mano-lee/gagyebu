@@ -14,6 +14,6 @@ for (const name of assets) fs.copyFileSync(name, 'www/' + name);
 // Let Capacitor reserve the system bars and display cutout around the entire
 // WebView. The browser version keeps its edge-to-edge viewport.
 const page = fs.readFileSync('www/index.html', 'utf8');
-const mobilePage = page.replace(',viewport-fit=cover', '').replace('drive.js?v=13','drive.js');
+const mobilePage = page.replace(',viewport-fit=cover', '').replace('drive.js?v=15web','drive.js');
 if (mobilePage.includes('viewport-fit=cover')) throw Error('Check Android viewport');
 fs.writeFileSync('www/index.html', mobilePage);

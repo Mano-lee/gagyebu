@@ -5,6 +5,66 @@ const driveName='my-life-v1.json';
 const driveRoot='https://www.googleapis.com/drive/v3/files';
 const driveUpload='https://www.googleapis.com/upload/drive/v3/files';
 let driveSession=null,googleLoader,connectingDrive=false;
+// sessionStorage holds only a tab identifier. Worker termination also ends this cache.
+function webDriveCache(action){
+  try{
+    if(lifeAndroid||!SY.drive||!navigator.serviceWorker?.controller)return Promise.resolve(null);
+    const keyName='my-life-drive-tab';
+    let key=sessionStorage.getItem(keyName);
+    if(action==='save'&&!key){
+      key=crypto.randomUUID();
+      sessionStorage.setItem(keyName,key);
+    }
+    if(action==='clear')sessionStorage.removeItem(keyName);
+    if(!key)return Promise.resolve(null);
+    return new Promise(resolve=>{
+      const channel=new MessageChannel();
+      const finish=value=>{clearTimeout(timer);channel.port1.close();resolve(value)};
+      const timer=setTimeout(()=>finish(null),750);
+      channel.port1.onmessage=e=>finish(e.data);
+      try{
+        navigator.serviceWorker.controller.postMessage({type:'life-drive-session',key,action,file:SY.drive,
+          ...(action==='save'?driveSession:{})},[channel.port2]);
+      }catch{finish(null)}
+    });
+  }catch{return Promise.resolve(null)}
+}
+function clearDriveSession(){
+  driveSession=null;
+  webDriveCache('clear');
+}
+let autoLoginTried=false;
+async function restoreWebDrive(){
+  if(lifeAndroid||!SY.drive||!webNeedsLogin()||connectingDrive||busy||autoLoginTried||
+     document.visibilityState==='hidden'||navigator.onLine===false)return false;
+  const session=SY;
+  autoLoginTried=true;
+  connectingDrive=true;
+  setSync('ing');
+  try{
+    const cached=await webDriveCache('read');
+    if(SY!==session)return true;
+    let auth=cached;
+    if(!(auth?.until>Date.now())){
+      await nativeDriveResult(loadGoogleLogin(),8000);
+      if(SY!==session||document.visibilityState==='hidden')return true;
+      auth=await nativeDriveResult(webDriveToken('none'),10000);
+    }
+    if(SY!==session)return true;
+    driveSession={token:auth.token,until:auth.until};
+    autoLoginTried=false;
+    webDriveCache('save');
+  }catch{
+    clearDriveSession();
+  }finally{
+    connectingDrive=false;
+    if(!driveSession)setSync('err');
+    else updateDrivePrompt();
+    queuedDriveSync=null;
+  }
+  if(SY===session&&driveSession)await pull();
+  return true;
+}
 function loadGoogleLogin(){
   if(window.google?.accounts?.oauth2)return Promise.resolve();
   if(!googleLoader)googleLoader=new Promise((ok,fail)=>{
@@ -50,6 +110,12 @@ async function authorizeDrive(interactive){
     if(driveSession?.until>Date.now())return driveSession.token;
     throw Error('Google에 다시 로그인해 주세요.');
   }
+  const auth=await webDriveToken('select_account');
+  driveSession=auth;
+  autoLoginTried=false;
+  return auth.token;
+}
+async function webDriveToken(prompt){
   await loadGoogleLogin();
   const result=await new Promise((ok,fail)=>{
     const cancel=()=>fail(Error('Google 로그인을 완료하지 못했어요. 팝업 허용과 계정 권한을 확인해 주세요.'));
@@ -57,10 +123,11 @@ async function authorizeDrive(interactive){
       client_id:driveClient,scope:driveScope,include_granted_scopes:false,
       callback:r=>r.access_token&&r.scope?.split(' ').includes(driveScope)?ok(r):cancel(),
       error_callback:cancel
-    }).requestAccessToken({prompt:'select_account'});
+    }).requestAccessToken({prompt});
   });
-  driveSession={token:result.access_token,until:Date.now()+(Number(result.expires_in)-60)*1000};
-  return driveSession.token;
+  const seconds=Number(result.expires_in);
+  if(!Number.isFinite(seconds)||seconds<=60)throw Error('Google 인증이 만료됐어요.');
+  return {token:result.access_token,until:Date.now()+(seconds-60)*1000};
 }
 async function driveError(response,stage){
   let error;
@@ -81,7 +148,10 @@ async function driveError(response,stage){
 async function driveFetch(token,url,options={}){
   const response=await fetch(url,{...options,cache:'no-store',credentials:'omit',redirect:'error',
     signal:AbortSignal.timeout(45000),headers:{...options.headers,Authorization:'Bearer '+token}});
-  if(response.status===401)driveSession=null;
+  if((response.status===401||response.status===404)&&driveSession?.token===token){
+    clearDriveSession();
+    autoLoginTried=true;
+  }
   if(!response.ok&&!(options.method==='PATCH'&&response.status===412))throw await driveError(response,
     options.method==='PATCH'?'변경 저장':options.method==='POST'?'첫 저장':url.includes('spaces=')?'파일 조회':'기록 읽기');
   return response;
@@ -187,6 +257,7 @@ async function connectDrive(){
   }finally{
     connectingDrive=false;
     if(!SY.drive)driveSession=null;
+    else if(!lifeAndroid&&driveSession)webDriveCache('save');
     updateDrivePrompt();
     finishDriveSync();
   }
@@ -263,7 +334,7 @@ let lastDriveCheck=0;
 function refreshDriveWhenActive(){
   if(!SY.drive||document.visibilityState!=='visible'||busy||connectingDrive||currentAppSheet()||
      ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
-  if(webNeedsLogin()){setSync('err');return}
+  if(webNeedsLogin()){if(!autoLoginTried)return restoreWebDrive();setSync('err');return}
   if(Date.now()-lastDriveCheck<5000)return;
   lastDriveCheck=Date.now();
   return pull();

@@ -576,6 +576,22 @@ let browser,socket,profile;
   assert.equal(await evaluate("$('fPurchaseItem').value"),'우유');
   await evaluate("$('fAmt').value='5300';saveTx()");
   await waitFor(()=>evaluate("!sheetHistoryBackPending&&!!shoppingTx(shoppingItems().find(i=>i.done).id)"),'linked expense');
+  console.log('Checking temporary Drive login reuse across reload with a synthetic token.');
+  await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.google={accounts:{oauth2:{initTokenClient(){throw Error('unexpected sign-in')}}}};
+    const originalFetch=window.fetch;
+    window.fetch=(url,opts)=>String(url).startsWith('https://www.googleapis.com/')
+      ? Promise.resolve(new Response(JSON.stringify({ver:100,data:JSON.parse(localStorage.getItem('my-gagyebu-v2'))})))
+      : originalFetch(url,opts);`});
+  await evaluate(`SY={drive:'qa',url:'drive:qa',ver:100};saveSY();
+    driveSession={token:'qa-only-fake-bearer',until:Date.now()+60000};webDriveCache('save')`);
+  assert.equal(await evaluate("JSON.stringify([localStorage,sessionStorage]).includes('qa-only-fake-bearer')"),false);
+  await send('Page.reload');
+  await waitFor(()=>evaluate("typeof SY!=='undefined' && SY.drive==='qa' && syncState==='ok' && driveSession?.token==='qa-only-fake-bearer'"),'web login after reload');
+  assert.equal(await evaluate("$('driveLoginNotice').hidden"),true);
+  await evaluate("window.confirm=()=>true;disconnect()");
+  assert.equal(await evaluate("sessionStorage.getItem('my-life-drive-tab')"),null);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: ledger and recipes regression checks; tasks with calendar, undated notes, timed events, importance, search, completion/undo, save/edit/delete, native Back, mobile/desktop layouts, shared backup and offline persistence.');
   console.log('Screenshots: .qa-preview/platform-mobile.png, .qa-preview/platform-desktop.png');
