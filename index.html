@@ -166,6 +166,16 @@ nav button.on{color:var(--accent);font-weight:700}
 .stats-records .item>span:last-child{flex:none}
 .stats-tx{width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left;cursor:pointer}
 .tx-amount{display:flex;align-items:center}
+.ledger-search{display:flex;gap:8px;align-items:center}
+.ledger-search input{min-width:0;margin:0}
+.ledger-search button{flex:none;width:auto;margin:0;padding:12px}
+.ledger-search-results{margin-top:14px}
+.ledger-search-results h2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ledger-search-results .day{margin-top:14px}
+.ledger-search-results .day:first-child{margin-top:0}
+.ledger-search-results .item>span:first-child{min-width:0;overflow-wrap:anywhere}
+.ledger-search-results .tx-amount{flex:none}
+.ledger-search-results .muted{margin:8px 0}
 .stats-grid>*{min-width:0}
 .keep-purchase-memo label{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .keep-purchase-memo input{width:auto;margin:0;accent-color:var(--accent)}
@@ -498,7 +508,7 @@ function normalizeTransport(t){
   let result=t;
   for(const field of ['purchaseItem','memo','cat']){
     const label=transportLabel(t[field]);
-    if(label!==t[field])result={...result,[field]:label};
+    if(label!==t[field])result={...result,[field]:label,taxiExpense:true};
   }
   return result;
 }
@@ -596,6 +606,7 @@ function render(){
   updatePlatformShell();
   $('view').innerHTML=activeApp==='platform'?platformPage():activeApp==='settings'?sharedSettings():activeApp==='tasks'?taskPage():activeApp==='recipes'?recipePage():t==='shopping'?shoppingPage():t==='set'?settings(m):t==='list'?list(m):t==='stats'?ledgerStats(m,c)
     :wide.matches?`<div class="cols"><div>${home(m,c)}</div><div>${list(m)}</div></div>`:home(m,c);
+  if($('ledgerSearchResults')&&ledgerQuery.trim())updateLedgerSearch(ledgerQuery);
 }
 
 function sortedFixed(m){return m.fixed.map((f,i)=>({...f,i})).sort((a,b)=>order(a.day)-order(b.day))}
@@ -607,6 +618,9 @@ function txPurchaseDetails(t){
 function txRowContents(t){const details=txPurchaseDetails(t);return `<span>${esc(txTitle(t))}${details?`<small>${details}</small>`:''}<small>${t.date.slice(5).replace('-','/')} · ${esc(t.cat)}${t.type==='plan'?' · 예정':''}${t.pay==='credit'?' · 신용카드':''}${t.back?` · ${won(t.amt)} 결제 · ${won(t.back)} 받음`:''}</small></span>
   <span class="tx-amount"><span class="${t.type}">${t.type==='in'?'+':net(t)?'-':''}${won(net(t))}</span><span class="chev" aria-hidden="true">›</span></span>`}
 function txRow(t){return `<div class="item tap" onclick="openSheet(${t.id})">${txRowContents(t)}</div>`}
+function txButton(t){
+  return `<button type="button" class="item tap stats-tx" data-tx-id="${esc(t.id)}" onclick="openSheet(Number(this.dataset.txId))">${txRowContents(t)}</button>`;
+}
 function dayLabel(d){const w='일월화수목금토'[new Date(d+'T00:00').getDay()];return `${Number(d.slice(5,7))}월 ${Number(d.slice(8))}일 (${w})`}
 
 // ---- 신용카드 대금: 전월 1일~말일 사용분이 결제일에 출금 ----
@@ -705,7 +719,66 @@ function calAmt(n){if(wide.matches||n<10000)return n.toLocaleString('ko-KR');con
 function pickCatBar(c){selCat=selCat===c?null:c;render()}
 function pickDay(d){selDay=selDay===d?null:d;render()}
 
+let ledgerQuery='';
+const searchText=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+function searchExpenses(query,formerlyTaxi){
+  const keyword=searchText(query);
+  const matches=[];
+  for(const period of Object.values(S.p)){
+    for(const t of period.tx){
+      if(t.type!=='out')continue;
+      const fields=[t.purchaseItem,t.purchasePlace,t.memo,t.cat,t.purchaseOriginal,t.pay==='credit'?'신용카드':'체크·현금'];
+      if(t.taxiExpense||formerlyTaxi?.has(t.id))fields.push('택시비');
+      if(fields.some(field=>searchText(field).includes(keyword)))matches.push(t);
+    }
+  }
+  return matches.sort(byDate);
+}
+function ledgerSearchResults(formerlyTaxi){
+  const matches=searchExpenses(ledgerQuery,formerlyTaxi);
+  const total=matches.reduce((sum,t)=>sum+net(t),0);
+  const heading=`<h2><span>전체 기간 · ${matches.length}건</span><b>${won(total)}</b></h2>`;
+  if(!matches.length)return heading+'<p class="muted">일치하는 지출이 없어요.</p>';
+  let date='';
+  const rows=matches.map(t=>{
+    const day=t.date===date?'':`<div class="day">${esc(t.date)}</div>`;
+    date=t.date;
+    return day+txButton(t);
+  });
+  return heading+'<div class="txl">'+rows.join('')+'</div>';
+}
+function updateLedgerSearch(value){
+  ledgerQuery=value;
+  const searching=!!searchText(value);
+  $('ledgerHistory').hidden=searching;
+  $('ledgerSearchResults').hidden=!searching;
+  $('ledgerSearchResults').innerHTML=searching?ledgerSearchResults():'';
+  if(searching&&'택시비'.includes(searchText(value)))showEarlierTaxiExpenses(value);
+}
+async function showEarlierTaxiExpenses(query){
+  const results=$('ledgerSearchResults');
+  const candidates=new Map();
+  for(const period of Object.values(S.p)){
+    for(const t of period.tx){
+      if(t.type==='out'&&!t.taxiExpense&&[t.cat,t.purchaseItem,t.memo].includes('교통비'))candidates.set(t.id,t);
+    }
+  }
+  if(!candidates.size||typeof indexedDB==='undefined')return;
+  const matches=await earlierTaxiExpenses(candidates);
+  if(ledgerQuery===query&&results.isConnected&&matches.size)results.innerHTML=ledgerSearchResults(matches);
+}
 function list(m){
+  const searching=!!searchText(ledgerQuery);
+  return `<section class="card">
+    <div class="ledger-search">
+      <input id="ledgerSearch" type="search" aria-label="전체 기간 지출 검색" placeholder="지출 검색 · 품목, 구매처, 메모, 분류" value="${esc(ledgerQuery)}" oninput="updateLedgerSearch(this.value)">
+      <button type="button" class="btn ghost" onclick="$('ledgerSearch').value='';updateLedgerSearch('');$('ledgerSearch').focus()">초기화</button>
+    </div>
+    <div id="ledgerSearchResults" class="ledger-search-results" hidden></div>
+  </section>
+  <div id="ledgerHistory" ${searching?'hidden':''}>${ledgerHistory(m)}</div>`;
+}
+function ledgerHistory(m){
   let h=`<div class="card">${calendar(m)}</div>`;
   const day=selDay?m.tx.filter(t=>t.date===selDay).sort(byDate):[],dp=selDay?(m.plan||[]).filter(t=>t.date===selDay):[];
   if(day.length||dp.length){const out=day.filter(t=>t.type==='out').reduce((a,t)=>a+net(t),0),inc=day.filter(t=>t.type==='in').reduce((a,t)=>a+t.amt,0),
@@ -764,7 +837,7 @@ function ledgerStatsGroup(kind,key,label,group,total){
   const expansionKey=JSON.stringify([S.cur,kind,key]);
   return `<details class="stats-group"${payAttr} data-stats-key="${esc(expansionKey)}"${ledgerStatsOpen.has(expansionKey)?' open':''} ontoggle="rememberLedgerStats(this)">
     <summary>${labelHTML}</summary>
-    <div class="stats-records">${records.map(t=>`<button type="button" class="item tap stats-tx" data-tx-id="${esc(t.id)}" onclick="openSheet(Number(this.dataset.txId))">${txRowContents(t)}</button>`).join('')}</div>
+    <div class="stats-records">${records.map(txButton).join('')}</div>
   </details>`;
 }
 function ledgerStats(m,c){
@@ -959,7 +1032,7 @@ function pickCat(el,i){fCat=fCats[i];document.querySelectorAll('#fCats .chip').f
 function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력해 주세요');
   const back=fType==='out'?backAmt():0;if(back>amt)return alert('돌려받은 돈이 결제 금액보다 많아요');
   if(back<0)return alert('내가 쓴 돈이 결제 금액보다 많아요');
-  const note=$('fMemo').value.trim(),memo=fType==='in'?note:transportLabel(note);
+  const memo=$('fMemo').value.trim();
   const date=$('fDate').value||today(),k=periodOf(date);
   const edited=editId&&findTx(editId),planned=fromPlan&&findTx(fromPlan);
   if(shopPurchase&&(fType!=='out'||shoppingTx(shopPurchase)||!S.shopping?.[shopPurchase]))return alert('구매 목록에서는 새 지출로만 등록할 수 있어요.');
@@ -970,7 +1043,7 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
   delete rec.pay;delete rec.back;
   if(fType==='in'){delete rec.purchaseItem;delete rec.purchasePlace}
   else{
-    const item=transportLabel($('fPurchaseItem').value.trim()),place=$('fPurchasePlace').value.trim();
+    const item=$('fPurchaseItem').value.trim(),place=$('fPurchasePlace').value.trim();
     const needsReview=old&&needsPurchaseReview(old);
     if(!needsReview||item||place||$('fKeepPurchaseMemo').checked){
       rec.purchaseItem=item;
@@ -979,6 +1052,7 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
     if(needsReview)rec.purchaseOriginal=old.purchaseOriginal||old.memo;
   }
   if(fType==='out'){if(fPay==='credit')rec.pay='credit';if(back)rec.back=back}
+  if(![rec.cat,rec.memo,rec.purchaseItem].includes('교통비'))delete rec.taxiExpense;
 
   const previousPeriods=S.p,previousCur=S.cur;
   S.p={...previousPeriods};
@@ -989,8 +1063,9 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
   if(edited)S.p[edited.k][edited.a].splice(edited.i,1);
   if(planned?.a==='plan')S.p[planned.k].plan.splice(planned.i,1);
   const p=ensure(k);
-  if(fType==='plan')(p.plan||(p.plan=[])).push(rec);else p.tx.push(rec);
-  S.cur=k;
+  const savedRecord=normalizeTransport(rec);
+  if(fType==='plan')(p.plan||(p.plan=[])).push(savedRecord);else p.tx.push(savedRecord);
+  if(!edited||!ledgerQuery.trim()||!$('ledgerSearchResults'))S.cur=k;
   if(!save()){S.p=previousPeriods;S.cur=previousCur;return}
   if(fType==='out'){lastPay=fPay;try{localStorage.setItem(PKEY,fPay)}catch(e){}}
   closeSheet(true);render()}

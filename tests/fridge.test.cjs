@@ -55,7 +55,7 @@ test('taxi labels are renamed across periods without changing transaction amount
   }};
   const a=app(data);
   assert.deepEqual(a.json('catsOf("out")'),['식비','교통비']);
-  assert.deepEqual(a.json('findTx(1).t'),{...data.p['2026-11-01'].tx[0],cat:'교통비',purchaseItem:'교통비'});
+  assert.deepEqual(a.json('findTx(1).t'),{...data.p['2026-11-01'].tx[0],cat:'교통비',purchaseItem:'교통비',taxiExpense:true});
   assert.equal(a.run('findTx(2).t.memo'),'교통비');
   assert.equal(a.run('findTx(3).t.purchaseItem'),'교통비');
   assert.equal(a.run('calc("2026-11-01").spent'),11000);
@@ -66,6 +66,9 @@ test('taxi labels are renamed across periods without changing transaction amount
   assert.equal(a.run('findTx(1).t.purchaseItem'),'교통비');
   a.run('openSheet();$("fAmt").value="5000";$("fPurchaseItem").value="택시비";saveTx()');
   assert.equal(a.run('cur().tx.at(-1).purchaseItem'),'교통비');
+  assert.equal(a.run('searchExpenses("택시").length'),3);
+  assert.deepEqual(a.json('searchExpenses("카카오").map(t=>t.id)'),[1]);
+  assert.deepEqual(a.json('searchExpenses("정산").map(t=>t.id)'),[1]);
 });
 
 test('Android re-login while a silent token is stuck retries once and adopts web deletion',async()=>{

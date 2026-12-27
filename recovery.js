@@ -59,6 +59,33 @@ function persistState(data,reason='변경 전',archive=true){
   localStorage.setItem(KEY,raw);
   if(archive&&previous&&previous!==raw&&typeof indexedDB!=='undefined')queueSnapshot(previous,reason);
 }
+// 이전 버전에서 이름이 바뀐 거래는 이 기기의 백업에서 원래 항목을 확인한다.
+async function earlierTaxiExpenses(candidates){
+  const matches=new Set();
+  try{
+    await recoveryQueue;
+    const db=await recoveryStore();
+    await new Promise((resolve,reject)=>{
+      const request=db.transaction('snapshots').objectStore('snapshots').openCursor(null,'prev');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const cursor=request.result;
+        if(!cursor||matches.size===candidates.size)return resolve();
+        let snapshot;
+        try{snapshot=JSON.parse(cursor.value)}catch{cursor.continue();return}
+        for(const period of Object.values(snapshot.p||{})){
+          for(const old of period.tx||[]){
+            const current=candidates.get(old.id);
+            if(!current||old.type!=='out'||old.date!==current.date||old.amt!==current.amt)continue;
+            if(['cat','memo','purchaseItem'].some(field=>current[field]==='교통비'&&String(old[field]||'').trim()==='택시비'))matches.add(old.id);
+          }
+        }
+        cursor.continue();
+      };
+    });
+  }catch{ /* 백업에 접근할 수 없을 때는 현재 장부만 검색한다. */ }
+  return matches;
+}
 function recoveryCard(){
   return `<div class="card"><h2>자동 백업·복구</h2>
     <p class="muted" id="recoveryStatus">${recoveryFailed?'자동 백업에 실패했어요. 백업 파일을 별도로 저장해 주세요.':'변경 직전 상태를 이 기기에 최대 30개 보관해요. 앱 삭제나 사이트 데이터 삭제 시 함께 사라져요.'}</p>
