@@ -490,14 +490,39 @@ function normalizePurchase(t){
   const details=splitLegacyPurchase(t.memo);
   return details?{...t,...details}:t;
 }
+function transportLabel(value){
+  return typeof value==='string'&&value.trim()==='택시비'?'교통비':value;
+}
+function normalizeTransport(t){
+  if(!t||!['out','plan'].includes(t.type))return t;
+  let result=t;
+  for(const field of ['purchaseItem','memo','cat']){
+    const label=transportLabel(t[field]);
+    if(label!==t[field])result={...result,[field]:label};
+  }
+  return result;
+}
+function normalizeExpense(t){return normalizeTransport(normalizePurchase(t))}
+function transportCategories(cats){
+  if(!Array.isArray(cats?.out)||!cats.out.some(name=>transportLabel(name)!==name))return cats;
+  return {...cats,out:[...new Set(cats.out.map(transportLabel))]};
+}
+function hasTaxiLabels(data){
+  if(transportCategories(data.cats)!==data.cats)return true;
+  return Object.values(data.p).some(p=>[...p.tx,...(p.plan||[])].some(t=>normalizeTransport(t)!==t));
+}
 function prepareLedgerData(data){
   const next=prepareSharedData(data);
-  next.p=Object.fromEntries(Object.entries(next.p).map(([k,p])=>[k,{...p,tx:p.tx.map(normalizePurchase)}]));
+  if(next.cats)next.cats=transportCategories(next.cats);
+  next.p=Object.fromEntries(Object.entries(next.p).map(([k,p])=>[k,{
+    ...p,tx:p.tx.map(normalizeExpense),...(p.plan?{plan:p.plan.map(normalizeExpense)}:{})
+  }]));
   return next;
 }
 
 // ---- 저장 ----
 let tab='home',fType='out',fCat=OUT_CATS[0],editId=null,editFx=null,selDay=null,selCat=null;
+let transportUpdatePending=false;
 let S=load(); START_DAY=dayOf(S); S.cur=periodOf(today());
 function load(){
   try{
@@ -505,7 +530,8 @@ function load(){
     if(saved?.p){
       const data=prepareLedgerData(saved);
       const converted=Object.entries(data.p).some(([key,p])=>p.tx.some((t,i)=>t!==saved.p[key].tx[i]));
-      if(converted){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){/* 다음 저장 때 다시 기록한다. */}}
+      transportUpdatePending=hasTaxiLabels(saved);
+      if(converted&&!transportUpdatePending){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){/* 다음 저장 때 다시 기록한다. */}}
       return addDocumentRecipes(data);
     }
   }catch(e){}
@@ -593,11 +619,11 @@ function cardBill(k){const ym=nextYm(fixedDate(k,cardDay()).slice(0,7),-1);retur
 function renderCardBill(id,bill,k,now){
   const [billYear,billMonth]=bill.ym.split('-').map(Number);
   const lastDay=new Date(billYear,billMonth,0).getDate();
-  const yearLabel=billYear===Number(now.slice(0,4))?'':billYear+'년 ';
+  const yearLabel=billMonth===1?` (${billYear}년)`:'';
   const [,payMonth,payDay]=fixedDate(k,cardDay()).split('-').map(Number);
   const status=bill.ym<now?'closed':bill.ym===now?'open':'future';
   $(id).textContent=won(bill.amt);
-  $(id+'Range').textContent=`${yearLabel}${billMonth}월 1~${lastDay}일`;
+  $(id+'Range').textContent=`${billMonth}월 1~${lastDay}일${yearLabel}`;
   $(id+'Status').dataset.status=status;
   $(id+'Status').textContent={closed:'마감',open:'집계 중',future:'집계 예정'}[status];
   $(id+'PayDate').textContent=`${payMonth}/${payDay} 출금일`;
@@ -841,7 +867,7 @@ function saveDay(){const d=num($('sDay').value);if(d<1||d>28)return alert('1~28 
 function saveCardDay(){const d=num($('sCard').value);if(d<1||d>31)return alert('1~31 사이로 입력해 주세요');
   S.cardDay=d;save();render()}
 // 새 분야는 '기타' 앞에 넣음
-function addCat(t){const n=$('nc-'+t).value.trim(),l=[...catsOf(t)];if(!n)return;
+function addCat(t){const input=$('nc-'+t).value.trim(),n=t==='out'?transportLabel(input):input,l=[...catsOf(t)];if(!n)return;
   if(l.includes(n))return alert('이미 있는 분야예요');
   const e=l.length&&l[l.length-1].startsWith('기타')?l.length-1:l.length;l.splice(e,0,n);
   S.cats={...S.cats,[t]:l};save();render()}
@@ -933,7 +959,7 @@ function pickCat(el,i){fCat=fCats[i];document.querySelectorAll('#fCats .chip').f
 function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력해 주세요');
   const back=fType==='out'?backAmt():0;if(back>amt)return alert('돌려받은 돈이 결제 금액보다 많아요');
   if(back<0)return alert('내가 쓴 돈이 결제 금액보다 많아요');
-  const memo=$('fMemo').value.trim();
+  const note=$('fMemo').value.trim(),memo=fType==='in'?note:transportLabel(note);
   const date=$('fDate').value||today(),k=periodOf(date);
   const edited=editId&&findTx(editId),planned=fromPlan&&findTx(fromPlan);
   if(shopPurchase&&(fType!=='out'||shoppingTx(shopPurchase)||!S.shopping?.[shopPurchase]))return alert('구매 목록에서는 새 지출로만 등록할 수 있어요.');
@@ -944,7 +970,7 @@ function saveTx(){const amt=calcAmt();if(amt<=0)return alert('금액을 입력�
   delete rec.pay;delete rec.back;
   if(fType==='in'){delete rec.purchaseItem;delete rec.purchasePlace}
   else{
-    const item=$('fPurchaseItem').value.trim(),place=$('fPurchasePlace').value.trim();
+    const item=transportLabel($('fPurchaseItem').value.trim()),place=$('fPurchasePlace').value.trim();
     const needsReview=old&&needsPurchaseReview(old);
     if(!needsReview||item||place||$('fKeepPurchaseMemo').checked){
       rec.purchaseItem=item;
@@ -1097,7 +1123,7 @@ async function api(body){if(SY.drive)return driveApi(SY,body);const str=body&&JS
   const r=body?await fetch(SY.url,{method:'POST',body:str,keepalive:new Blob([str]).size<60000})
     :await fetch(SY.url+'?key='+encodeURIComponent(SY.key)+'&clientSchema=6');
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
-function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.data.p?j.data:{p:{}}),next=addDocumentRecipes(raw),imported=next!==raw,nextDay=dayOf(next);recipeCollectionPending=false;
+function adopt(j){const c=S.cur,d0=START_DAY,raw=prepareLedgerData(j.data&&j.data.p?j.data:{p:{}}),next=addDocumentRecipes(raw),imported=next!==raw||!!(j.data?.p&&hasTaxiLabels(j.data)),nextDay=dayOf(next);recipeCollectionPending=false;
   START_DAY=nextDay;next.cur=START_DAY===d0?c:periodOf(today());
   try{persistState(next,'동기화 전')}catch(e){START_DAY=d0;setSync('err');alert('불러온 기록을 이 기기에 저장하지 못했어요. 기존 기록은 유지했어요. 저장 공간을 확인해 주세요.');return false}
   S=next;SY.ver=j.ver;SY.dirty=false;SY.sent=[];if(j.data)setBase(JSON.stringify(j.data));stamp();render();if(imported)save();return true}
@@ -1152,7 +1178,8 @@ function merge3(B,L,R){const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),pic
       });
     }
     m.tx=[];out.p[k]=m}
-  const flat=s=>{const o={};for(const k in s.p||{})for(const a of ['tx','plan'])for(const t of s.p[k][a]||[])o[a+t.id]={k,a,t:normalizePurchase(t)};return o};
+  if(out.cats)out.cats=transportCategories(out.cats);
+  const flat=s=>{const o={};for(const k in s.p||{})for(const a of ['tx','plan'])for(const t of s.p[k][a]||[])o[a+t.id]={k,a,t:normalizeExpense(t)};return o};
   const fb=flat(B),fl=flat(L),fr=flat(R);
   for(const id of new Set([...Object.keys(fl),...Object.keys(fr)])){const b=fb[id],l=fl[id],r=fr[id];
     // 새로 생김 → 넣음 / 한쪽에서 지움 → 다른 쪽이 안 고쳤으면 지움 / 둘 다 있음 → 바꾼 쪽
@@ -1266,7 +1293,7 @@ if(typeof setInterval==='function'){
   },5*60*1000);
 }
 window.addEventListener('focus',refreshDriveWhenActive);
-if(recipeCollectionPending){recipeCollectionPending=false;save()}
+if(recipeCollectionPending||transportUpdatePending){recipeCollectionPending=false;transportUpdatePending=false;save()}
 function resumeData(){
   if(webNeedsLogin()&&!autoLoginTried)return restoreWebDrive();
   if(lifeAndroid?.shoppingChecks)return importShoppingChecks().then(async missing=>{

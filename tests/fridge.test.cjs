@@ -44,6 +44,30 @@ function app(initial,includeCollection=false,life=null){
   const run=code=>vm.runInContext(code,context);
   return {run,json:code=>clone(run(code)),el:element,alerts,memory,context};
 }
+test('taxi labels are renamed across periods without changing transaction amounts or unrelated notes',()=>{
+  const data={cats:{out:['식비','택시비','교통비']},p:{
+    '2026-11-01':{start:100000,fixed:[],tx:[
+      {id:1,type:'out',date:'2026-11-12',amt:14000,cat:'택시비',purchaseItem:'택시비',purchasePlace:'카카오',memo:'택시비 정산',pay:'credit',back:3000}
+    ]},
+    '2026-12-01':{start:100000,fixed:[],tx:[
+      {id:2,type:'out',date:'2026-12-12',amt:9000,cat:'교통',memo:'택시비'}
+    ],plan:[{id:3,type:'plan',date:'2026-12-31',amt:3000,cat:'교통',purchaseItem:'택시비'}]}
+  }};
+  const a=app(data);
+  assert.deepEqual(a.json('catsOf("out")'),['식비','교통비']);
+  assert.deepEqual(a.json('findTx(1).t'),{...data.p['2026-11-01'].tx[0],cat:'교통비',purchaseItem:'교통비'});
+  assert.equal(a.run('findTx(2).t.memo'),'교통비');
+  assert.equal(a.run('findTx(3).t.purchaseItem'),'교통비');
+  assert.equal(a.run('calc("2026-11-01").spent'),11000);
+  const saved=JSON.parse(a.memory.get('my-gagyebu-v2'));
+  assert.deepEqual(app(saved).json('S.p'),saved.p);
+  a.context.remote=data;
+  a.run('adopt({data:remote,ver:1})');
+  assert.equal(a.run('findTx(1).t.purchaseItem'),'교통비');
+  a.run('openSheet();$("fAmt").value="5000";$("fPurchaseItem").value="택시비";saveTx()');
+  assert.equal(a.run('cur().tx.at(-1).purchaseItem'),'교통비');
+});
+
 test('Android re-login while a silent token is stuck retries once and adopts web deletion',async()=>{
   let expire,authorizations=0,reads=0;
   const a=app(undefined,false,{addListener(){},async updateCalendar(){},
