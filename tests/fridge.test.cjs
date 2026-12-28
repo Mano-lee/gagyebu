@@ -1113,21 +1113,34 @@ test('task backup import round trips and legacy backup explicitly replaces all a
   a.el('imp').files=[JSON.stringify({p:{}})];a.run(`importData($('imp'))`);assert.deepEqual(a.json('S.tasks'),{});
 });
 
-test('document collection adds 29 complete recipes once and preserves source uncertainty and variants',()=>{
-  const a=app(undefined,true);assert.equal(a.run('recipeItems().length'),29);
-  assert.equal(a.run(`recipeItems().filter(item=>item.category==='한식').length`),7);assert.equal(a.run(`recipeItems().filter(item=>item.category==='칵테일').length`),22);
+test('the new rice bowl is added once to an existing collection without restoring deleted recipes',()=>{
+  const previous={p:{},recipeCollections:['recipes_doc_20261116'],recipes:{}};
+  const a=app(previous,true);
+  const recipe=a.json('recipeItems()[0]');
+  assert.equal(a.run('recipeItems().length'),1);
+  assert.equal(recipe.title,'회덮밥');
+  assert.equal(recipe.servings,'1인분');
+  assert.match(recipe.ingredients,/부시리 필렛 — 125g\n밥 — 200g/);
+  assert.equal(recipe.ingredients.split('\n').length,14);
+  assert.equal(recipe.steps.split('\n').length,6);
+  a.run('delete S.recipes.doc_20261228_01;save()');
+  assert.equal(app(a.json('S'),true).run('recipeItems().length'),0);
+});
+test('document collection adds 30 complete recipes once and preserves source uncertainty and variants',()=>{
+  const a=app(undefined,true);assert.equal(a.run('recipeItems().length'),30);
+  assert.equal(a.run(`recipeItems().filter(item=>item.category==='한식').length`),8);assert.equal(a.run(`recipeItems().filter(item=>item.category==='칵테일').length`),22);
   assert.equal(a.json('S.recipes.doc_20261116_07.steps').split('\n').length,7);
   assert.equal(a.run(`recipeSourceURLs(S.recipes.doc_20261116_02).length`),3);
   assert.equal(a.run(`S.recipes.doc_20261116_27.ingredients.includes('진 — 1')`),true);
   assert.equal(a.run(`S.recipes.doc_20261116_10.steps`),'확인 필요 (원문에 만드는 법 없음)');
   assert.equal(a.run(`recipeItems().filter(item=>item.title.startsWith('코스모폴리탄')).length`),3);
-  const b=app(a.json('S'),true);assert.equal(b.run('recipeItems().length'),29);assert.equal(b.run('recipeCollectionPending'),false);
+  const b=app(a.json('S'),true);assert.equal(b.run('recipeItems().length'),30);assert.equal(b.run('recipeCollectionPending'),false);
 });
 test('document collection never overwrites same-title recipes or restores edited and deleted records',()=>{
   const initial={p:{},recipes:{mine:{id:'mine',title:'제육볶음 양념',notes:'내가 고친 양념'}}},a=app(initial,true);
-  assert.equal(a.run('recipeItems().length'),29);assert.equal(a.run(`S.recipes.mine.notes`),'내가 고친 양념');assert.equal(a.run('S.recipes.doc_20261116_01'),undefined);
+  assert.equal(a.run('recipeItems().length'),30);assert.equal(a.run(`S.recipes.mine.notes`),'내가 고친 양념');assert.equal(a.run('S.recipes.doc_20261116_01'),undefined);
   a.run(`S.recipes.doc_20261116_02.title='내 볶음김치';delete S.recipes.doc_20261116_03;save()`);
-  const b=app(a.json('S'),true);assert.equal(b.run('recipeItems().length'),28);assert.equal(b.run(`S.recipes.doc_20261116_02.title`),'내 볶음김치');assert.equal(b.run('S.recipes.doc_20261116_03'),undefined);
+  const b=app(a.json('S'),true);assert.equal(b.run('recipeItems().length'),29);assert.equal(b.run(`S.recipes.doc_20261116_02.title`),'내 볶음김치');assert.equal(b.run('S.recipes.doc_20261116_03'),undefined);
 });
 test('legacy backup restore and reset stay empty after reload instead of reimporting the collection',()=>{
   const a=app(undefined,true);a.context.FileReader=class{readAsText(file){this.result=file;this.onload()}};a.el('imp').files=[JSON.stringify({p:{}})];a.run(`importData($('imp'))`);
@@ -1155,6 +1168,6 @@ test('large Korean recipe sync uses UTF-8 byte length for the browser keepalive 
 });
 test('adopting older synced records imports the document collection without duplicating it or losing user data',()=>{
   const a=app(undefined,true);a.context.remote={ver:8,data:{p:{},recipes:{mine:{id:'mine',title:'제육볶음 양념',notes:'시트에서 바꾼 내용'}}}};
-  a.run('adopt(remote)');assert.equal(a.run('recipeItems().length'),29);assert.equal(a.run('S.recipes.mine.notes'),'시트에서 바꾼 내용');assert.equal(a.run('S.recipes.doc_20261116_01'),undefined);
-  assert.equal(app(a.json('S'),true).run('recipeItems().length'),29);
+  a.run('adopt(remote)');assert.equal(a.run('recipeItems().length'),30);assert.equal(a.run('S.recipes.mine.notes'),'시트에서 바꾼 내용');assert.equal(a.run('S.recipes.doc_20261116_01'),undefined);
+  assert.equal(app(a.json('S'),true).run('recipeItems().length'),30);
 });

@@ -24,13 +24,15 @@ function prepareRecipeData(data){
   return {...data,recipes};
 }
 function markRecipeCollection(data){
-  if(typeof RECIPE_COLLECTION==='undefined')return data;
-  return {...data,recipeCollections:[...new Set([...(data.recipeCollections||[]),RECIPE_COLLECTION.id])]};
+  if(typeof RECIPE_COLLECTIONS==='undefined')return data;
+  return {...data,recipeCollections:[...new Set([...(data.recipeCollections||[]),...RECIPE_COLLECTIONS.map(c=>c.id)])]};
 }
 function addDocumentRecipes(data){
-  if(typeof RECIPE_COLLECTION==='undefined'||data.recipeCollections?.includes(RECIPE_COLLECTION.id))return data;
+  if(typeof RECIPE_COLLECTIONS==='undefined')return data;
+  const pending=RECIPE_COLLECTIONS.filter(c=>!data.recipeCollections?.includes(c.id));
+  if(!pending.length)return data;
   const recipes={...data.recipes},titleKey=title=>title.normalize('NFKC').replace(/\s/g,'').toLocaleLowerCase(),titles=new Set(Object.values(recipes).map(item=>titleKey(item.title)));
-  for(const item of RECIPE_COLLECTION.recipes){
+  for(const item of pending.flatMap(c=>c.recipes)){
     if(Object.hasOwn(recipes,item.id)||titles.has(titleKey(item.title)))continue;
     recipes[item.id]=JSON.parse(JSON.stringify(item));titles.add(titleKey(item.title));
   }
