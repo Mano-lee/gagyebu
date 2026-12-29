@@ -6,7 +6,6 @@ import android.content.*;
 import android.os.Build;
 import android.net.Uri;
 import android.widget.RemoteViews;
-import android.widget.RemoteViewsService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,9 +35,7 @@ public class CalendarWidget extends AppWidgetProvider {
         if (MOVE.equals(intent.getAction())) {
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
             if (id < 0) return;
-            RemoteViews navigation = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
-            navigation.setScrollPosition(R.id.months, intent.getIntExtra("direction", 1)>0 ? 1 : 0);
-            AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, navigation);
+            changeMonth(context, id, intent.getIntExtra("direction", 0));
             return;
         }
         if (Intent.ACTION_DATE_CHANGED.equals(intent.getAction()) ||
@@ -46,14 +43,43 @@ public class CalendarWidget extends AppWidgetProvider {
             Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) refresh(context);
     }
 
-    private PendingIntent move(Context context, int id, int direction) {
+    // Keep navigation separate from the widget data that sync replaces.
+    private static SharedPreferences months(Context context) {
+        return context.getSharedPreferences("calendar_months", Context.MODE_PRIVATE);
+    }
+
+    private static LocalDate selectedMonth(Context context, int id, LocalDate today) {
+        long current = today.withDayOfMonth(1).toEpochDay();
+        return LocalDate.ofEpochDay(months(context).getLong(String.valueOf(id), current));
+    }
+
+    static void changeMonth(Context context, int id, int direction) {
+        LocalDate today = LocalDate.now();
+        LocalDate current = today.withDayOfMonth(1);
+        LocalDate first = direction == 0 ? current : selectedMonth(context, id, today).plusMonths(direction);
+        if (first.getYear() < 1 || first.getYear() > 9999) return;
+        String key = String.valueOf(id);
+        SharedPreferences.Editor edit = months(context).edit();
+        if (first.equals(current)) edit.remove(key);
+        else edit.putLong(key, first.toEpochDay());
+        edit.apply();
+        render(context, AppWidgetManager.getInstance(context), id, today, readEvents(context));
+    }
+
+    @Override public void onDeleted(Context context, int[] ids) {
+        SharedPreferences.Editor edit = months(context).edit();
+        for (int id : ids) edit.remove(String.valueOf(id));
+        edit.apply();
+    }
+
+    private static PendingIntent move(Context context, int id, int direction) {
         Intent intent = new Intent(context, CalendarWidget.class).setAction(MOVE)
             .setData(Uri.parse("mylife://month/" + id + "/" + direction))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("direction", direction);
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private PendingIntent open(Context context, LocalDate day) {
+    private static PendingIntent open(Context context, LocalDate day) {
         Intent intent = new Intent(context, MainActivity.class)
             .setAction(OPEN)
             .putExtra("calendarDay", day.toString());
@@ -61,7 +87,7 @@ public class CalendarWidget extends AppWidgetProvider {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private void showWeek(RemoteViews view, Context context, LocalDate today, JSONArray events, int height) {
+    private static void showWeek(RemoteViews view, Context context, LocalDate today, JSONArray events, int height) {
         LocalDate start = today.minusDays(today.getDayOfWeek().getValue() % 7);
         String first = start.toString(), last = start.plusDays(6).toString();
         ArrayList<JSONArray> week = new ArrayList<>();
@@ -129,24 +155,21 @@ public class CalendarWidget extends AppWidgetProvider {
         WidgetSync.schedule(context);
         LocalDate today = LocalDate.now();
         JSONArray events = readEvents(context);
-        for (int id : ids) {
-            RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
-            Intent adapter = new Intent(context, MonthService.class)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .setData(Uri.parse("mylife://calendar/" + id));
-            view.setRemoteAdapter(R.id.months, adapter);
-            // The launcher fills in only the selected day on this explicit activity intent.
-            int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-            Intent template = new Intent(context, MainActivity.class).setAction(OPEN)
-                .setData(Uri.parse("mylife://calendar/open/" + id));
-            view.setPendingIntentTemplate(R.id.months, PendingIntent.getActivity(context, id, template, flags));
-            view.setOnClickPendingIntent(R.id.previous_month, move(context, id, -1));
-            view.setOnClickPendingIntent(R.id.next_month, move(context, id, 1));
-            view.setOnClickPendingIntent(R.id.calendar_panel, open(context, today));
-            showWeek(view, context, today, events, widgetHeight(context,id));
-            manager.updateAppWidget(id, view);
-        }
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.months);
+        for (int id : ids) render(context, manager, id, today, events);
+    }
+
+    private static void render(Context context, AppWidgetManager manager, int id, LocalDate today, JSONArray events) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
+        showMonth(view, context, today, selectedMonth(context, id, today), events);
+        Intent browse = new Intent(context, MonthActivity.class)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        view.setOnClickPendingIntent(R.id.month, PendingIntent.getActivity(context, id, browse, PendingIntent.FLAG_IMMUTABLE));
+        view.setOnClickPendingIntent(R.id.previous_month, move(context, id, -1));
+        view.setOnClickPendingIntent(R.id.next_month, move(context, id, 1));
+        view.setOnClickPendingIntent(R.id.current_month, move(context, id, 0));
+        view.setOnClickPendingIntent(R.id.calendar_panel, open(context, today));
+        showWeek(view, context, today, events, widgetHeight(context,id));
+        manager.updateAppWidget(id, view);
     }
 
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
@@ -169,54 +192,23 @@ public class CalendarWidget extends AppWidgetProvider {
         } catch (JSONException invalid) { return new JSONArray(); }
     }
 
-    public static class MonthService extends RemoteViewsService {
-        @Override public RemoteViewsFactory onGetViewFactory(Intent intent) {
-            return new MonthFactory(getApplicationContext(), intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1));
-        }
+    static View monthPicker(Context context, int id) {
+        LocalDate today = LocalDate.now();
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.calendar_picker);
+        showMonth(view, context, today, selectedMonth(context, id, today), readEvents(context));
+        return view.apply(context, null);
     }
 
-    private static class MonthFactory implements RemoteViewsService.RemoteViewsFactory {
-        private final Context context;
-        private final java.util.Map<String,String> holidays = new java.util.HashMap<>();
-        private LocalDate today;
-        private JSONArray events;
-        private final int widgetId;
-        private int height;
-        MonthFactory(Context context, int widgetId) { this.context = context; this.widgetId = widgetId; }
-        @Override public void onCreate() {
-            for (String entry : context.getResources().getStringArray(R.array.holidays))
-                holidays.put(entry.substring(0,10),entry.substring(11));
-        }
-        @Override public void onDataSetChanged() {
-            today = LocalDate.now();
-            events = readEvents(context);
-            height = widgetHeight(context,widgetId);
-        }
-        @Override public int getCount() { return 2; }
-        @Override public int getViewTypeCount() { return 1; }
-        @Override public boolean hasStableIds() { return true; }
-        @Override public long getItemId(int position) { return position; }
-        @Override public RemoteViews getLoadingView() { return null; }
-        @Override public void onDestroy() {}
-        @Override public RemoteViews getViewAt(int position) {
-            LocalDate first = today.withDayOfMonth(1).plusMonths(position);
-            RemoteViews view = monthView(context, today, first, events, holidays);
-            if (Build.VERSION.SDK_INT >= 31)
-                view.setViewLayoutHeight(R.id.month_page, height, android.util.TypedValue.COMPLEX_UNIT_DIP);
-            return view;
-        }
-    }
-
-    private static RemoteViews monthView(Context context, LocalDate today, LocalDate first,
-                                         JSONArray events, java.util.Map<String,String> holidays) {
+    private static void showMonth(RemoteViews view, Context context, LocalDate today, LocalDate first,
+                                  JSONArray events) {
+        java.util.Map<String,String> holidays = new java.util.HashMap<>();
+        for (String entry : context.getResources().getStringArray(R.array.holidays))
+            holidays.put(entry.substring(0,10),entry.substring(11));
         int offset = first.getDayOfWeek().getValue() % 7;
-        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.calendar_month);
         int slots = offset + first.lengthOfMonth();
         view.setViewVisibility(R.id.week4, slots > 28 ? android.view.View.VISIBLE : android.view.View.GONE);
         view.setViewVisibility(R.id.week5, slots > 35 ? android.view.View.VISIBLE : android.view.View.GONE);
         view.setTextViewText(R.id.month, first.getYear()+"년 "+first.getMonthValue()+"월");
-        LocalDate selected = today.withDayOfMonth(1).equals(first) ? today : first;
-        view.setOnClickFillInIntent(R.id.month, new Intent().putExtra("calendarDay", selected.toString()));
         for (int i = 0; i < 42; i++) {
             LocalDate date = first.plusDays(i-offset);
             int id = cell(context,"day",i);
@@ -239,8 +231,7 @@ public class CalendarWidget extends AppWidgetProvider {
             view.setTextViewCompoundDrawables(id,0,0,0,current || total == 0 ? 0 :
                 done == total ? R.drawable.widget_done : R.drawable.widget_dot);
             view.setContentDescription(id, key+" "+holidays.getOrDefault(key,"")+", 전체 "+total+"건, 완료 "+done+"건");
-            view.setOnClickFillInIntent(id, new Intent().putExtra("calendarDay",key));
+            view.setOnClickPendingIntent(id, open(context, date));
         }
-        return view;
     }
 }

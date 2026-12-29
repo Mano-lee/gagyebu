@@ -8,7 +8,7 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'LedgerWidget', 'ShoppingWidget', 'WidgetSync']) {
+for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'MonthActivity', 'LedgerWidget', 'ShoppingWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
@@ -42,9 +42,13 @@ write('res/xml/calendar_widget_info.xml', `<appwidget-provider xmlns:android="ht
     android:updatePeriodMillis="1800000" android:resizeMode="horizontal|vertical"
     android:previewLayout="@layout/calendar_widget" android:initialLayout="@layout/calendar_widget"
     android:widgetCategory="home_screen"/>`);
-if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".CalendarWidget$MonthService"'))
-  edit(main+'AndroidManifest.xml','</application>',`<service android:name=".CalendarWidget$MonthService" android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS"/>
+// Remove the old scrollable widget service on existing Android checkouts.
+write('AndroidManifest.xml',fs.readFileSync(main+'AndroidManifest.xml','utf8')
+  .replace(/<service android:name="\.CalendarWidget\$MonthService"[^>]*\/>\s*/, ''));
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".MonthActivity"'))
+  edit(main+'AndroidManifest.xml','</application>',`<activity android:name=".MonthActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"/>
     </application>`);
 if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".WidgetSync"'))
   edit(main+'AndroidManifest.xml','</application>',`<service android:name=".WidgetSync" android:exported="true"
