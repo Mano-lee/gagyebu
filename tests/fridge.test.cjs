@@ -30,6 +30,7 @@ function app(initial,includeCollection=false,life=null){
     back(){this.go(-1)},forward(){this.go(1)}
   };
   const context=vm.createContext({console,Date,crypto:webcrypto,Blob,URL,setTimeout(){},clearTimeout(){},alert:m=>alerts.push(m),confirm:()=>true,navigator:{},localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)},document:{body:element('body'),getElementById:element,addEventListener(){},querySelectorAll:()=>[]},window:{location,history,matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(listener)}}});
+  if(life)context.AbortController=AbortController;
   if(includeCollection)vm.runInContext(fs.readFileSync(path.join(root,'recipe-collection.js'),'utf8'),context,{filename:'recipe-collection.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'holidays.js'),'utf8'),context,{filename:'holidays.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'tasks.js'),'utf8'),context,{filename:'tasks.js'});
@@ -336,6 +337,38 @@ test('fresh installs have no default sheet and reject missing or malformed endpo
   assert.equal(calls,0);
 });
 
+test('release checks on return detect consecutive updates and snooze only the dismissed build',async()=>{
+  const life={addListener(){},async updateCalendar(){}};
+  const a=app(undefined,false,life);
+  life.appVersion=async()=>({code:20,version:'1.0.19'});
+  const banner=a.el('releaseNotice');
+  banner.hidden=true;
+  let code=20,requests=0;
+  a.context.fetch=async()=>{
+    requests++;
+    return {ok:true,json:async()=>({code,version:'1.0.'+(code-1)})};
+  };
+  a.context.document.visibilityState='hidden';
+  await a.run('checkVisibleRelease()');
+  assert.equal(requests,0);
+  a.context.document.visibilityState='visible';
+  await a.run('checkVisibleRelease()');
+  assert.equal(banner.hidden,true);
+  code++;
+  await a.run('Promise.all([checkVisibleRelease(),checkVisibleRelease()])');
+  assert.equal(requests,2);
+  assert.equal(banner.hidden,false);
+  a.run('snoozeRelease()');
+  await a.run('checkVisibleRelease()');
+  assert.equal(banner.hidden,true);
+  code++;
+  await a.run('checkVisibleRelease()');
+  assert.equal(banner.hidden,false);
+  assert.match(a.el('releaseText').textContent,/1\.0\.21/);
+  a.run('snoozeRelease()');
+  await a.run('checkRelease(true)');
+  assert.equal(banner.hidden,false);
+});
 test('release notices only appear for newer APK versions and use text content',async()=>{
   const life={addListener(){},async updateCalendar(){}};
   const a=app(undefined,false,life);

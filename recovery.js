@@ -155,31 +155,48 @@ async function installReleaseNow(){
   }catch(error){updateProgress(error.message||'업데이트를 다시 시도해 주세요.')}
   finally{installing=false;$('installRelease').disabled=false}
 }
-let updateMessage='새 버전을 자동으로 확인해요.',lastCheck=0,checkingRelease=false;
+let updateMessage='새 버전을 자동으로 확인해요.',checkingRelease=false;
+let announcedCode=null,snoozedRelease=null;
+function snoozeRelease(){
+  snoozedRelease={code:announcedCode,until:Date.now()+6*3600000};
+  $('releaseNotice').hidden=true;
+}
+function checkVisibleRelease(){
+  if(document.visibilityState==='visible')return checkRelease();
+}
 async function checkRelease(manual=false){
-  if(installing||!lifeAndroid?.appVersion||checkingRelease||(!manual&&Date.now()-lastCheck<6*3600000))return;
+  if(installing||!lifeAndroid?.appVersion)return;
+  if(manual)snoozedRelease=null;
+  if(checkingRelease)return;
   checkingRelease=true;
   const status=text=>{updateMessage=text;if($('updateStatus'))$('updateStatus').textContent=text};
-  status('버전을 확인하고 있어요.');
+  if(manual||!announcedCode)status('버전을 확인하고 있어요.');
+  let timeout;
   try{
     const installed=await lifeAndroid.appVersion();
+    const controller=new AbortController();
+    timeout=setTimeout(()=>controller.abort(),12000);
     const response=await fetch('https://mano-lee.github.io/gagyebu/release.json?t='+Date.now(),
-      {cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(12000)});
+      {cache:'no-store',credentials:'omit',signal:controller.signal});
     if(!response.ok)throw Error('release');
     const release=await response.json();
     if(!Number.isSafeInteger(release.code)||!/^\d+\.\d+\.\d+$/.test(release.version))throw Error('version');
-    lastCheck=Date.now();
     pendingRelease=null;
-    if($('releaseNotice'))$('releaseNotice').hidden=true;
+    const banner=$('releaseNotice');
     if(release.code>installed.code){
+      announcedCode=release.code;
       const message='새 버전 '+release.version+'이 나왔어요. '+String(release.notes||'').slice(0,150);
       const {code,version,sha256}=release;
       if(lifeAndroid.installUpdate&&/^[a-f0-9]{64}$/.test(sha256))pendingRelease={code,version,sha256};
       $('installRelease').hidden=!pendingRelease;
       status(message);
-      const banner=$('releaseNotice');
-      if(banner){$('releaseText').textContent=message;banner.hidden=false}
-    }else status('현재 '+installed.version+' · 최신 버전입니다.');
+      const snoozed=snoozedRelease?.code===release.code&&Date.now()<snoozedRelease.until;
+      if(banner&&!snoozed){$('releaseText').textContent=message;banner.hidden=false}
+    }else{
+      announcedCode=null;
+      if(banner)banner.hidden=true;
+      status('현재 '+installed.version+' · 최신 버전입니다.');
+    }
   }catch{status('새 버전을 확인하지 못했어요. 네트워크를 확인해 주세요.')}
-  finally{checkingRelease=false}
+  finally{clearTimeout(timeout);checkingRelease=false}
 }

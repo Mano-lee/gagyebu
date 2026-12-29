@@ -255,7 +255,7 @@ nav button.on{color:var(--accent);font-weight:700}
 <link rel="stylesheet" href="shopping.css">
 </head>
 <body class="platform-mode">
-<div id="releaseNotice" role="status" hidden><span id="releaseText"></span><div><button id="installRelease" hidden onclick="installReleaseNow()">지금 업데이트</button><button onclick="$('releaseNotice').hidden=true">나중에</button></div></div>
+<div id="releaseNotice" role="status" hidden><span id="releaseText"></span><div><button id="installRelease" hidden onclick="installReleaseNow()">지금 업데이트</button><button onclick="snoozeRelease()">나중에</button></div></div>
 <header id="platformHeader" class="platform-top">
   <button class="platform-wordmark" onclick="openPlatform()" aria-label="내 생활 플랫폼 홈"><img class="platform-logo" src="app-icon.svg" width="33" height="33" alt="">내 생활</button>
   <button id="sharedSettingsButton" class="platform-settings" onclick="openSharedSettings()">설정·백업</button>
@@ -1351,7 +1351,12 @@ function updateHomeCalendar(){
 }
 restoreAppRoute();
 lifeAndroid?.addListener?.('updateDownload',()=>updateProgress('APK를 내려받아 서명을 확인하고 있어요.'));
-checkRelease();
+if(lifeAndroid){
+  checkRelease();
+  window.addEventListener('online',checkVisibleRelease);
+  document.addEventListener('visibilitychange',checkVisibleRelease);
+  if(typeof setInterval==='function')setInterval(checkVisibleRelease,5*60*1000);
+}
 lifeAndroid?.addListener('openDay',({day})=>{
   if(/^\d{4}-\d{2}-\d{2}$/.test(day)){taskQuery='';openTaskCalendarDay(day)}
 });
@@ -1380,7 +1385,7 @@ function resumeData(){
 if(syncOn()&&!webNeedsLogin())setSync('');
 resumeData();
 // 앱을 내리거나 닫으면 기다리던 전송을 바로 보냄 (보내는 중이어도 한 번 더)
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkRelease();if(!connectingDrive)resumeData();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!connectingDrive)resumeData();if(activeApp==='tasks'||activeApp==='platform')render()}else if(SY.dirty){clearTimeout(pushTimer);push(false,true)}});
 window.addEventListener('online',resumeData);
 if(!lifeAndroid&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
