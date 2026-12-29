@@ -8,7 +8,9 @@ function edit(path, before, after) {
   if (!text.includes(before)) throw Error('Check Android template: ' + path);
   fs.writeFileSync(path, text.replace(before, after));
 }
-for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'MonthActivity', 'LedgerWidget', 'ShoppingWidget', 'WidgetSync']) {
+// Retire the generated popup activity when syncing an older Capacitor checkout.
+fs.rmSync(main+'java/io/github/manolee/mylife/MonthActivity.java', {force:true});
+for (const name of ['MainActivity', 'LifePlugin', 'Updater', 'CalendarWidget', 'LedgerWidget', 'ShoppingWidget', 'WidgetSync']) {
   fs.copyFileSync('mobile/'+name+'.java', main+'java/io/github/manolee/mylife/'+name+'.java');
 }
 fs.copyFileSync('app-icon-512.png', main+'res/drawable/life.png');
@@ -40,15 +42,13 @@ write('res/xml/calendar_widget_info.xml', `<appwidget-provider xmlns:android="ht
     android:minWidth="250dp" android:minHeight="110dp"
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:updatePeriodMillis="1800000" android:resizeMode="horizontal|vertical"
-    android:previewLayout="@layout/calendar_widget" android:initialLayout="@layout/calendar_widget"
+    android:previewLayout="@layout/calendar_preview" android:initialLayout="@layout/calendar_widget"
     android:widgetCategory="home_screen"/>`);
-// Remove the old scrollable widget service on existing Android checkouts.
 write('AndroidManifest.xml',fs.readFileSync(main+'AndroidManifest.xml','utf8')
-  .replace(/<service android:name="\.CalendarWidget\$MonthService"[^>]*\/>\s*/, ''));
-if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".MonthActivity"'))
-  edit(main+'AndroidManifest.xml','</application>',`<activity android:name=".MonthActivity" android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
-            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"/>
+  .replace(/<activity android:name="\.MonthActivity"[^>]*\/>\s*/, ''));
+if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".CalendarWidget$MonthService"'))
+  edit(main+'AndroidManifest.xml','</application>',`<service android:name=".CalendarWidget$MonthService" android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS"/>
     </application>`);
 if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".WidgetSync"'))
   edit(main+'AndroidManifest.xml','</application>',`<service android:name=".WidgetSync" android:exported="true"
@@ -72,7 +72,7 @@ if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name="
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/ledger_widget_info"/>
         </receiver>
     </application>`);
-write('res/xml/ledger_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replaceAll('calendar_widget','ledger_widget'));
+write('res/xml/ledger_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replace(/calendar_(widget|preview)/g,'ledger_widget'));
 require('./ledger-layout.cjs')(write);
 if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name=".ShoppingWidget"'))
   edit(main+'AndroidManifest.xml','</application>',`<receiver android:name=".ShoppingWidget" android:exported="false" android:label="내 생활 살 것">
@@ -80,5 +80,5 @@ if (!fs.readFileSync(main+'AndroidManifest.xml','utf8').includes('android:name="
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/shopping_widget_info"/>
         </receiver>
     </application>`);
-write('res/xml/shopping_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replaceAll('calendar_widget','shopping_widget'));
+write('res/xml/shopping_widget_info.xml',fs.readFileSync(main+'res/xml/calendar_widget_info.xml','utf8').replace(/calendar_(widget|preview)/g,'shopping_widget'));
 require('./shopping-layout.cjs')(write);

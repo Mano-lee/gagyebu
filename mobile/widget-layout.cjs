@@ -46,11 +46,11 @@ module.exports = function widgetLayout(main, write) {
       android:autoSizeMinTextSize="${Math.max(7,size-3)}dp" android:autoSizeMaxTextSize="${size}sp"
       android:autoSizeStepGranularity="0.5dp" ${attrs}/>`;
   }
-  function week(n, large) {
+  function week(n) {
     const cells=Array.from('일월화수목금토',(label,i)=>{
       const k=n*7+i;
-      if(n<0)return text('',label,large?12:10,i?'calendar_secondary':'sunday',col(1),'','center',true);
-      return text('day'+k,k<31?k+1:'',large?15:12,i?'calendar_text':'sunday',col(1));
+      if(n<0)return text('',label,10,i?'calendar_secondary':'sunday',col(1),'','center',true);
+      return text('day'+k,k<31?k+1:'',12,i?'calendar_text':'sunday',col(1));
     });
     return `<LinearLayout ${id(n<0?'':'week'+n)} ${row(1)} android:orientation="horizontal">${cells.join('\n')}</LinearLayout>`;
   }
@@ -68,35 +68,40 @@ module.exports = function widgetLayout(main, write) {
     </LinearLayout>`;
   }
   shape('calendar_chip','@color/widget_calendar_tint',15);
-  function month(large) {
-    const arrow = box(large?'44dp':'30dp',full);
-    const title = large?'':'android:drawableEnd="@drawable/widget_expand" android:contentDescription="월별 달력 열기"';
-    return `<LinearLayout ${box(full,large?'46dp':'28dp')} android:orientation="horizontal">
+  write('res/drawable/widget_selected.xml',`<layer-list ${ns}>
+    <item android:gravity="center" android:width="20dp" android:height="20dp">
+      <shape android:shape="oval"><stroke android:color="@color/widget_calendar_blue" android:width="1dp"/></shape>
+    </item></layer-list>`);
+  const chip='android:background="@drawable/widget_calendar_chip"';
+  const arrow = box('30dp',full);
+  const page = `<LinearLayout ${box(full,full)} android:orientation="vertical" android:background="@color/widget_calendar_panel"
+    android:minWidth="2048dp" android:minHeight="2048dp">
+    <LinearLayout ${box(full,'28dp')} android:orientation="horizontal">
       ${text('previous_month','‹',23,'calendar_blue',arrow,'android:contentDescription="이전 달"')}
-      ${text('month','2026년 12월',large?18:14,'calendar_text',col(1),title,'center',true)}
+      ${text('month','2026년 12월',14,'calendar_text',col(1),'','center',true)}
       ${text('next_month','›',23,'calendar_blue',arrow,'android:contentDescription="다음 달"')}
     </LinearLayout>
-    ${[-1,0,1,2,3,4,5].map(n=>week(n,large)).join('\n')}`;
-  }
-  write('res/drawable/widget_expand.xml',`<vector ${ns} android:width="12dp" android:height="12dp"
-    android:viewportWidth="12" android:viewportHeight="12">
-    <path android:fillColor="@color/widget_calendar_secondary" android:pathData="M2,4 L10,4 L6,8 Z"/>
-  </vector>`);
-  const chip='android:background="@drawable/widget_calendar_chip"';
-  write('res/layout/calendar_picker.xml',`<LinearLayout ${ns} ${box(full,full)} android:orientation="vertical"
-    android:background="@drawable/widget_calendar" android:padding="12dp">
-    ${month(true)}
-    <LinearLayout ${box(full,'42dp')} android:orientation="horizontal" android:gravity="center_vertical">
-      ${text('current_month','이번 달',14,'calendar_blue',box('74dp','38dp'),chip,'center',true)}
-      ${text('','좌우로 밀어 월 이동',12,'calendar_secondary',col(1))}
-      ${text('close_picker','닫기',14,'calendar_blue',box('54dp',full),'','center',true)}
+    ${[-1,0,1,2,3,4,5].map(week).join('\n')}
+  </LinearLayout>`;
+  // StackView measures cards with AT_MOST. Fill that space even for short months.
+  const frame = `<FrameLayout ${ns} ${box(full,full)} android:minWidth="2048dp" android:minHeight="2048dp"
+    android:background="@color/widget_calendar_panel">`;
+  write('res/layout/calendar_month.xml',frame+page+'</FrameLayout>');
+  write('res/layout/month_loading.xml',frame+'</FrameLayout>');
+  // AOSP StackView reserves 10% above and to the right, plus a 4dp frame around each card.
+  // Clip that gutter so the widget displays only the active month, including after resizing.
+  const pages = `<FrameLayout ${col(62)}>
+    <LinearLayout ${box(full,full)} android:layout_marginLeft="-5dp" android:layout_marginRight="-5dp"
+      android:layout_marginTop="-5dp" android:layout_marginBottom="-5dp" android:orientation="horizontal" android:weightSum="0.9">
+      <LinearLayout ${col(1)} android:orientation="vertical" android:gravity="bottom" android:weightSum="0.9">
+        <StackView ${id('months')} ${row(1)} android:loopViews="true"
+          android:contentDescription="위로 밀어 다음 달, 아래로 밀어 이전 달" />
+      </LinearLayout>
     </LinearLayout>
-  </LinearLayout>`);
-  write('res/layout/calendar_widget.xml',`<LinearLayout ${ns} ${id('calendar_panel')} ${box(full,full)} android:orientation="horizontal"
+  </FrameLayout>`;
+  const widget = `<LinearLayout ${ns} ${id('calendar_panel')} ${box(full,full)} android:orientation="horizontal"
     android:background="@drawable/widget_calendar" android:paddingHorizontal="10dp" android:paddingVertical="7dp">
-    <LinearLayout ${col(62)} android:orientation="vertical">
-      ${month(false)}
-    </LinearLayout>
+    ${pages}
     <TextView ${box('1dp',full)} android:layout_marginHorizontal="6dp" android:background="@color/widget_divider"/>
     <LinearLayout ${col(38)} android:orientation="vertical">
       <LinearLayout ${id('agenda')} ${box(full,'22dp')} android:orientation="horizontal" android:gravity="center_vertical">
@@ -106,5 +111,8 @@ module.exports = function widgetLayout(main, write) {
       ${[0,1,2,3,4].map(event).join('\n')}
       ${text('current_month','이번 달',12,'calendar_blue',box(full,'26dp'),chip,'center',true)}
     </LinearLayout>
-  </LinearLayout>`);
+  </LinearLayout>`;
+  write('res/layout/calendar_widget.xml',widget);
+  write('res/layout/calendar_widget_alt.xml',widget.replace('calendar_panel','calendar_panel_alt'));
+  write('res/layout/calendar_preview.xml',widget.replace(pages,`<FrameLayout ${col(62)}>${page}</FrameLayout>`));
 };
