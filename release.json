@@ -1,1 +1,1 @@
-{"code":18,"version":"1.0.17","notes":"한식에 부시리 회덮밥 1인분 레시피를 추가했어요.","sha256":"182fde1bd8b5e2aab9d3f8c3c810f556cae9d8fa8d1eee225abbbb1585eb7729"}
+{"code":19,"version":"1.0.18","notes":"캘린더 위젯에서 날짜를 눌러 일정을 열고, 위아래로 밀어 다음 달을 확인할 수 있어요. 앞뒤 달 날짜도 표시하고 이번 주 일정 칸을 줄였어요.","sha256":"3b173deab0dcd6bcf34098755aa29eaf75bddba906d8fb6f8e60c0c12f5e27a0"}

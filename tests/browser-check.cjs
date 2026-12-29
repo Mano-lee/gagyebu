@@ -509,13 +509,15 @@ let browser,socket,profile;
   assert.equal(await evaluate(`document.querySelector('[data-task-id="${rangeId}"]').classList.contains('task-done')`),true);
   await evaluate(`toggleTask('${rangeId}')`);assert.equal(await evaluate(`document.querySelector('.task-day.selected').classList.contains('has-tasks')`),true);
   console.log('Checking D-Day navigation, calendar holidays and shared backup.');
-  await evaluate(`$('tk-dday').click();$('addRecord').click();$('tkTitle').value='새해 첫날';$('tkDate').value='2027-01-01';$('tkSave').click()`);
+  // Keep the holiday fixture separate from the relative dates used above.
+  const newYear=await evaluate(`['2027-01-01','2028-01-01','2025-01-01'].find(date=>!taskItems().some(t=>taskOnDate(t,date)))`);
+  await evaluate(`$('tk-dday').click();$('addRecord').click();$('tkTitle').value='새해 첫날';$('tkDate').value='${newYear}';$('tkSave').click()`);
   await waitFor(()=>evaluate("!sheetHistoryBackPending && document.querySelector('.dday-count')!==null"),'D-Day saved');
   const countdownId=await evaluate("document.querySelector('.dday-row').dataset.taskId");
   await evaluate("document.querySelector('.dday-count').click()");
   assert.equal(await evaluate("document.querySelector('.holiday-name').textContent"),'신정');
   assert.equal(await evaluate("document.querySelector('.task-day.selected .task-count').textContent"),'1건');
-  await evaluate(`document.querySelector('.task-day[data-date="2027-01-02"]').click()`);
+  await evaluate(`document.querySelector('.task-day[data-date="${newYear.slice(0,8)}02"]').click()`);
   assert.equal(await evaluate("document.querySelector('.holiday-name')"),null);
   // Capture the real export Blob, then import it through a synthetic file input.
   await evaluate(`openSharedSettings();window.__recipeBackup=null;window.__originalCreateURL=URL.createObjectURL;window.__originalAnchorClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){};URL.createObjectURL=blob=>{window.__recipeBackup=blob;return __originalCreateURL(blob)};try{exportData()}finally{URL.createObjectURL=__originalCreateURL;HTMLAnchorElement.prototype.click=__originalAnchorClick}`);
